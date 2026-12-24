@@ -70,6 +70,9 @@ class FrameDump {
         val f = com.biplov.skymere.data.Forecast(javaClass.getResource("/api/mumbai.json")!!.readText(), 0); val now = 1798097000000L; val mumbai = com.biplov.skymere.data.FAMOUS[0].place; val room = (0..6).maxOf { Digits.room(f.day(it)!!) }
         for ((n, w) in listOf("" to Triple(1080, 2400, 2.625f), "side" to Triple(2400, 1080, 2.625f), "tablet" to Triple(2560, 1600, 2f), "tall" to Triple(1600, 2560, 2f))) for (d in if (n == "") listOf(0, 2) else listOf(0)) for (rise in listOf(0f, .2f, 1f)) {
             val l = SceneLayout.of(w.first, w.second, w.third, Insets(), (110 * w.third).toInt(), room); if (rise != .2f || n == "") save(com.biplov.skymere.data.sceneOf(mumbai, f, now, d), 12.0, l, w.third, "open$n$d-${(rise * 10).toInt()}", rise = rise) }
+        // The widest temperatures: three digits in Fahrenheit and a double-digit frost.
+        for ((n, t) in listOf("hot" to 104, "frost" to -18)) { val day = Day(List(25) { Hour(t) }, 7.1, 18.1)
+            for (rise in listOf(0f, 1f)) save(ScenePlace("Mumbai", Sample.places[1].seed, day), 12.0, SceneLayout.of(1080, 2400, 2.625f, Insets(), 289, Digits.room(day)), 2.625f, "$n-${(rise * 10).toInt()}", rise = rise) }
         File(out, "index.json").writeText(index.joinToString(",\n", "[", "]"))
     }
 }
