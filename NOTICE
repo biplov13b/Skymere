@@ -1,0 +1,54 @@
+Skymere
+Copyright 2026 biplov13b
+
+The app's own code and artwork are licensed under the Apache License, Version 2.0
+(the "License"); you may not use them except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+================================================================================
+Parts that are not under the Apache License
+================================================================================
+
+The lake scene, light, weather effects, numerals and drag behavior are adapted
+from "Pixel weather" by Aaditya Chowdhury, a component of chatcn:
+https://chatcn.dev/docs/components/pixel-weather
+
+They were changed to run natively on Android at any screen size. They are used
+under the chatcn License and stay under it:
+https://chatcn.dev/docs/license
+
+chatcn is not open source. Its parts are here only as part of this app. They may
+not be redistributed as a component library, kit, template, theme or block
+collection, published to a registry except as part of an end product, used to
+build a competing product, or presented as one's own work. This notice must stay.
+
+The adapted files are named in THIRD_PARTY_NOTICES.md.
+
+================================================================================
+Other third-party material
+================================================================================
+
+1. Instrument Sans (font)
+   Copyright 2022 The Instrument Sans Project Authors
+   (https://github.com/Instrument/instrument-sans)
+   Licensed under the SIL Open Font License, Version 1.1.
+   Full text: app/src/main/assets/instrument_sans_OFL.txt
+
+2. AndroidX and Jetpack Compose libraries (androidx.*)
+   Copyright The Android Open Source Project
+   Licensed under the Apache License, Version 2.0.
+
+3. Kotlin Standard Library and kotlinx.coroutines
+   Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+   Licensed under the Apache License, Version 2.0.
+
+4. Data shown in the app
+   Weather and land data by Open-Meteo.com, CC BY 4.0.
+   Air quality from the Copernicus Atmosphere Monitoring Service (CAMS ENSEMBLE
+   data provider), by Open-Meteo.com.
+   Place names from GeoNames, CC BY 4.0, by Open-Meteo.com.
+   City of the internet connection from GeoJS.
+
+See THIRD_PARTY_NOTICES.md for the complete list.

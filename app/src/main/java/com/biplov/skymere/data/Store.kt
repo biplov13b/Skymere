@@ -1,0 +1,58 @@
+package com.biplov.skymere.data
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** Saved places and the last good forecast of each, as small files. A damaged file counts as missing. */
+class Store(private val dir: File) {
+    class Saved(val places: List<Place>, val current: Long?)
+    private val list = File(dir, "places.json"); private val choices = File(dir, "settings.json")
+    private fun file(id: Long) = File(dir, "forecast-$id.json")
+    private fun airFile(id: Long) = File(dir, "air-$id.json")
+
+    fun places(): Saved = try {
+        val o = JSONObject(list.readText()); val a = o.getJSONArray("places")
+        Saved(List(a.length()) { Place.fromJson(a.getJSONObject(it)) }, if (o.isNull("current")) null else o.getLong("current"))
+    } catch (e: IOException) { Saved(emptyList(), null) } catch (e: JSONException) { Saved(emptyList(), null) }
+
+    fun save(places: List<Place>, current: Long?) = write(list, JSONObject().put("places", JSONArray(places.map { it.toJson() })).put("current", current ?: JSONObject.NULL).toString())
+
+    fun settings(): Settings = try { Settings.of(choices.readText()) } catch (e: IOException) { Settings() }
+    fun save(s: Settings) = write(choices, s.toJson())
+
+    fun forecast(id: Long): Forecast? = read(file(id), ::Forecast)
+    fun air(id: Long): Air? = read(airFile(id), ::Air)
+    private fun <A> read(from: File, make: (String, Long) -> A): A? = try {
+        val text = from.readText(); val cut = text.indexOf('\n'); make(text.substring(cut + 1), text.substring(0, cut).toLong())
+    } catch (e: IOException) { null } catch (e: RuntimeException) { null } catch (e: JSONException) { null }
+
+    /** The time of the fetch, then the service's own words. */
+    fun save(id: Long, text: String, fetchedAt: Long) = write(file(id), "$fetchedAt\n$text")
+    fun saveAir(id: Long, text: String, fetchedAt: Long) = write(airFile(id), "$fetchedAt\n$text")
+    /** Clears away weather of places no longer in the list, such as one removed just before the app was closed. */
+    fun tidy(kept: Set<Long>) { dir.listFiles()?.forEach { f -> Regex("(?:forecast|air)-(-?\\d+)\\.json(?:\\.part)?").matchEntire(f.name)?.let { if (it.groupValues[1].toLong() !in kept) f.delete() } } }
+    fun forget(id: Long) { file(id).delete(); airFile(id).delete() }
+
+    /** Never leaves half a file behind. A full disk only means nothing is remembered. */
+    @Synchronized private fun write(to: File, text: String) {
+        try {
+            dir.mkdirs(); val part = File(dir, to.name + ".part"); part.writeText(text)
+            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) { println("Could not save ${to.name}: $e") }
+    }
+}
+
+/** When a place may be asked about again: half an hour after an answer, and after a failure in 1, 2, 4 and up to 30 minutes. */
+class Pacing {
+    private var failures = 0
+    private var notBefore = 0L
+    fun failed(now: Long) { failures++; notBefore = now + minOf(30L, 1L shl minOf(failures - 1, 5)) * 60_000 }
+    fun worked() { failures = 0; notBefore = 0 }
+    fun due(fetchedAt: Long?, now: Long, fresh: Long = FRESH) = now >= notBefore && (fetchedAt == null || now - fetchedAt >= fresh || fetchedAt > now + fresh)
+    companion object { const val FRESH = 30 * 60_000L; /** Air quality is worked out only twice a day. */ const val AIR = 3 * 3_600_000L }
+}

@@ -1,0 +1,90 @@
+name: Bug Report
+description: Report something that is broken or looks wrong in Skymere.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug in **Skymere**.
+        > **Privacy:** Issues are public. The city name in a screenshot can show where you live, so use another city or cover it if you prefer. For a security or privacy problem, follow [SECURITY.md](https://github.com/biplov13b/Skymere/blob/main/SECURITY.md) instead of opening an issue.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What went wrong
+      description: A short, clear description of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps_to_reproduce
+    attributes:
+      label: Steps to reproduce
+      description: What to do to see the problem.
+      placeholder: |
+        1. Open the city menu ...
+        2. Search for ...
+        3. Drag to ...
+        4. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_and_actual
+    attributes:
+      label: Expected and actual behavior
+      description: What did you expect, and what happened instead?
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Part of the app
+      options:
+        - Main scene (picture, colors, dragging)
+        - 7-day page and detail tiles
+        - City menu and search
+        - Finding my city
+        - Weather values that look wrong
+        - Settings or updates
+        - Something else
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App version or commit
+      placeholder: "e.g., v1.0, test APK from Actions, or commit SHA"
+    validations:
+      required: true
+
+  - type: input
+    id: device_android
+    attributes:
+      label: Device and Android version
+      placeholder: "e.g., Google Pixel 8, Android 16"
+    validations:
+      required: true
+
+  - type: input
+    id: city_and_hour
+    attributes:
+      label: City and hour
+      description: Helps with problems in the picture or the weather. Leave it out if you do not want to share it.
+      placeholder: "e.g., Bergen, 3 pm, rain"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs_screenshots
+    attributes:
+      label: Screenshots or logs
+      description: A screenshot helps a lot for anything that looks wrong.
+    validations:
+      required: false

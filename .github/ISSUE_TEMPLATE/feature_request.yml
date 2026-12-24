@@ -1,0 +1,48 @@
+name: Feature Request
+description: Suggest an improvement for Skymere.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for suggesting an improvement to **Skymere**.
+
+  - type: textarea
+    id: feature_description
+    attributes:
+      label: Feature description
+      description: What would you like to see?
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem_solved
+    attributes:
+      label: Problem it solves
+      description: What is missing or awkward today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_behavior
+    attributes:
+      label: How it should work
+      description: Describe it from the point of view of someone using the app.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Anything else
+      description: Notes, sketches or examples.
+    validations:
+      required: false

@@ -1,0 +1,47 @@
+# Builds
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.iml
+local.properties
+
+# Signing keys and passwords
+*.jks
+*.keystore
+*.keystore.base64
+keystore.properties
+.env
+
+# Other tools and systems
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Hidden files in the project folder are personal, except these
+/.*
+!/.github/
+!/.gitignore
+!/.gitattributes
+
+# Local working files, not part of the app
+/prototype/
+/tools/
+
+# Documents: only the ones named here belong in the repository. Add a line for a new one.
+*.md
+/docs/*
+!/README.md
+!/CHANGELOG.md
+!/CODE_OF_CONDUCT.md
+!/CONTRIBUTING.md
+!/PRIVACY.md
+!/SECURITY.md
+!/THIRD_PARTY_NOTICES.md
+!/.github/PULL_REQUEST_TEMPLATE.md
+!/docs/RELEASING.md
+!/docs/media/

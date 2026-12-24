@@ -1,0 +1,79 @@
+package com.biplov.skymere
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.biplov.skymere.data.*
+import com.biplov.skymere.scene.*
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import com.biplov.skymere.ui.App
+import com.biplov.skymere.update.*
+import com.biplov.skymere.ui.SceneScreen
+import com.biplov.skymere.ui.hourNow
+import org.junit.Assert.*
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+import java.time.Duration
+
+/** The gear, the settings, About and an update. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class SettingsDump : ScreenTest() {
+    private val gear get() = ui.onNode(hasClickLabel("Open the settings"))
+    private fun isOpen(on: Boolean) = ui.onAllNodesWithText("Settings").assertCountEquals(if (on) 1 else 0)
+    private fun tap(n: SemanticsNodeInteraction) { n.performTouchInput { click() }; settle() }
+    private fun updates(answer: () -> Web.Answer) = Files.createTempDirectory("up").toFile().let { d -> Updates(File(d, "update.json"), File(d, "shelf"), "1.0", "a/b", { true }, object : Web {
+        override fun read(url: String) = answer(); override fun save(url: String, to: File, done: (Long) -> Unit) { to.writeText("apk"); done(3) } }, { NOW }, Dispatchers.Main) }
+    private val found = """{"tag_name":"v1.1","html_url":"https://github.com/a/b/releases/tag/v1.1","body":"## New\n- **Splash** screen\n- A [widget](https://x.y)","assets":[{"name":"Skymere-1.1.apk","size":4300000,"browser_download_url":"https://github.com/a/b/x.apk","digest":"sha256:${java.security.MessageDigest.getInstance("SHA-256").digest("apk".toByteArray()).joinToString("") { "%02x".format(it) }}"}]}"""
+
+    @Test fun theGearOpensTheSettingsAndBackLeaves() {
+        val m = model(2); val a = app(m, open = false, updates = updates { Web.Answer(404, "") }); settle(); save("gear-clear", a, true); isOpen(false); tap(gear); isOpen(true); save("settings", a)
+        ui.onNodeWithContentDescription("Temperature in Celsius").assertIsSelected(); tap(ui.onNodeWithContentDescription("Temperature in Fahrenheit")); assertTrue(m.units.fahrenheit); ui.onNodeWithContentDescription("Temperature in Fahrenheit").assertIsSelected()
+        tap(ui.onNodeWithContentDescription("Wind in knots")); assertEquals(Wind.KNOTS, m.units.wind); tap(ui.onNodeWithText("Look for new versions", substring = true)); assertFalse(m.settings.updates)
+        ui.onNodeWithText("Buy me a coffee on Ko-fi", substring = true).performScrollTo(); settle(); save("settings-about", a)
+        ui.onNodeWithText("Check for updates", substring = true).performScrollTo(); tap(ui.onNodeWithText("Check for updates", substring = true)); ui.onNodeWithText("You have the newest version", substring = true).assertExists(); save("settings-newest", a)
+        ui.onNodeWithText("Licenses and privacy", substring = true).performScrollTo(); tap(ui.onNodeWithText("Licenses and privacy", substring = true)); ui.onNodeWithText("Aaditya Chowdhury", substring = true).assertExists(); save("credits", a)
+        a.onBackPressedDispatcher.onBackPressed(); settle(); isOpen(true); a.onBackPressedDispatcher.onBackPressed(); settle(); isOpen(false); assertFalse(a.isFinishing)
+        ui.onNode(SemanticsMatcher("in Fahrenheit") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription)?.contains("degrees Fahrenheit") == true }).assertExists(); save("fahrenheit-clear", a, true)
+    }
+    @Test fun aNewVersionIsPointedOutFetchedAndCanBeSkipped() {
+        val u = updates { Web.Answer(200, found) }; val a = app(model(1), open = false, updates = u); settle(); u.daily(); settle(); ui.onNodeWithContentDescription("Settings. A new version is available.").assertExists(); save("gear-news-clear", a, true); tap(gear)
+        ui.onNodeWithText("Skymere 1.1 is here").assertExists(); ui.onNodeWithText("• Splash screen\n• A widget", substring = true).assertExists(); save("update", a); tap(ui.onNodeWithText("Download")); assertTrue(u.state is Updates.State.Ready); save("update-ready", a)
+        close(); shown = null; val v = updates { Web.Answer(200, found) }; app(model(1), open = false, updates = v); settle(); v.daily(); settle(); tap(gear); tap(ui.onNodeWithText("Skip this version")); ui.onAllNodesWithText("Skymere 1.1 is here").assertCountEquals(0); assertFalse(v.news)
+    }
+    @Test fun nothingBehindTheSettingsAnswersToTouch() { val m = model(3); app(m, open = false); settle(); tap(gear); ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, bottom - 8)) }; settle(); isOpen(true); ui.onAllNodes(hasClickLabel("Choose a city")).assertCountEquals(0) }
+    @Test fun theGearRestsWhileTheMenuIsOpen() { app(model(2)); settle(); ui.onAllNodes(hasClickLabel("Open the settings")).assertCountEquals(0) }
+    /** The page takes its colours from the scene, so it is looked at in several lights. */
+    @Test fun settingsInOtherLights() {
+        val m = model(1); val u = updates { Web.Answer(200, found) }; u.daily(); settle()
+        for ((n, sky, hour) in listOf(Triple("dawn", Sky.CLEAR, 7.0), Triple("dusk", Sky.CLEAR, 19.0), Triple("night", Sky.CLEAR, 1.0), Triple("rain", Sky.RAIN, 12.0), Triple("snow", Sky.SNOW, 12.0), Triple("cloud", Sky.CLOUDY, 12.0))) {
+            RuntimeEnvironment.setQualifiers(PHONE); val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); shown = c; val inks = com.biplov.skymere.ui.Inks4(Day(List(25) { Hour(20, sky) }).palette(hour))
+            c.get().setContent { com.biplov.skymere.ui.SettingsPage(m, u, inks, true, { 1f }) {} }; settle(); save("light-$n", c.get())
+            ui.onNodeWithText("Licenses and privacy", substring = true).performScrollTo(); settle(); save("light-$n-about", c.get()); close(); shown = null
+        }
+    }
+    @Test fun settingsOnOtherScreens() {
+        for ((n, w) in listOf("side" to SIDE, "tablet" to "w1280dp-h800dp-land-xhdpi")) { val a = app(model(1), w, open = false, updates = updates { Web.Answer(404, "") }); settle(); save("gear-$n-clear", a, true); tap(gear); save("settings-$n", a); close(); shown = null }
+        RuntimeEnvironment.setFontScale(2f); val a = app(model(1), open = false, updates = updates { Web.Answer(404, "") }); settle(); save("gear-bigtext-clear", a, true); tap(gear); save("settings-bigtext", a); ui.onNodeWithText("Support development", substring = true).performScrollTo(); settle(); save("settings-bigtext-about", a)
+    }
+}

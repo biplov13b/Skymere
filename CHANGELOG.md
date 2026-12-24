@@ -1,0 +1,16 @@
+# Changelog
+
+Changes that people using the app will notice are listed here.
+
+## v1.0
+
+First public version.
+
+- Pixel-art scene that changes with the city, the weather and the hour.
+- Drag across the 24 hour chart to move through the day.
+- A scene of its own for every city, shaped by real facts about the place.
+- The next 7 days, with tiles for rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
+- City menu with search, sorting, removing with Undo, and "City I'm in".
+- Settings with units, About and a check for new versions.
+- The last forecast stays on the phone for when there is no internet.
+- Phones and tablets with Android 13 or newer, upright or on their side.

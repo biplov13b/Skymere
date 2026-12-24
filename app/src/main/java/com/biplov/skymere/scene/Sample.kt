@@ -1,0 +1,39 @@
+package com.biplov.skymere.scene
+
+import com.biplov.skymere.scene.Sky.*
+import kotlin.math.floor
+
+/** What the scene needs to know about a place. Seeds 201 to 209 are the cities with a landmark. Without [known] weather there are no bars and no temperature. */
+class ScenePlace(val name: String, val seed: Int, val day: Day, val train: Boolean = false, val known: Boolean = true, val look: com.biplov.skymere.art.Look? = null)
+
+/** Made-up weather for tests and for checking the artwork. */
+object Sample {
+    private class Run(val hours: Int, val sky: Sky, val strength: Double = 1.0)
+    private infix fun Int.of(s: Sky) = Run(this, s)
+    private fun Int.of(s: Sky, i: Double) = Run(this, s, i)
+    private val changeable = listOf(5 of CLEAR, 2 of FOG, 2 of CLEAR, 4 of PARTLY_CLOUDY, 1 of CLOUDY, 1.of(RAIN, .7), 1 of STORM, 1.of(RAIN, .4), 7 of CLEAR)
+    private val sunny = listOf(24 of CLEAR)
+    private val fair = listOf(8 of CLEAR, 10 of PARTLY_CLOUDY, 6 of CLEAR)
+    private val rainy = listOf(6 of PARTLY_CLOUDY, 3 of CLOUDY, 3.of(RAIN, .4), 3.of(RAIN, .95), 2.of(RAIN, .5), 4 of CLOUDY, 3 of CLEAR)
+    private val stormy = listOf(9 of PARTLY_CLOUDY, 3 of CLOUDY, 2.of(RAIN, .8), 3 of STORM, 2.of(RAIN, .4), 5 of PARTLY_CLOUDY)
+    private val foggy = listOf(3 of CLEAR, 9 of FOG, 2 of WIND, 10 of CLEAR)
+    private val snowy = listOf(6 of CLEAR, 2 of CLOUDY, 3.of(SNOW, .4), 5.of(SNOW, 1.0), 2.of(SNOW, .6), 6 of CLEAR)
+    private val curve = listOf(7, 7, 6, 6, 6, 5, 6, 7, 9, 11, 13, 15, 17, 18, 16, 14, 13, 13, 12, 11, 10, 9, 8, 8)
+    private fun day(runs: List<Run>, lo: Int, hi: Int, rise: Double, set: Double): Day {
+        val sky = runs.flatMap { r -> List(r.hours) { r } }; require(sky.size == 24)
+        return Day(curve.mapIndexed { i, t -> Hour(floor(lo + (t - 5) / 13.0 * (hi - lo) + .5).toInt(), sky[i].sky, sky[i].strength) }.let { it + it.last() }, rise, set)
+    }
+
+    val places = listOf(
+        ScenePlace("Arden Lake", 11, day(changeable, 5, 18, 6.0, 20.2)),
+        ScenePlace("Mumbai", 201, day(sunny, 21, 32, 7.13, 18.1), train = true),
+        ScenePlace("Delhi", 202, day(foggy, 8, 20, 7.18, 17.5)),
+        ScenePlace("Bangalore", 203, day(fair, 16, 27, 6.63, 18.0)),
+        ScenePlace("Kandy", 204, day(stormy, 19, 28, 6.33, 18.0)),
+        ScenePlace("Tokyo", 205, day(sunny, 3, 12, 6.8, 16.53)),
+        ScenePlace("Kawaguchiko", 206, day(snowy, -4, 3, 6.85, 16.58)),
+        ScenePlace("London", 207, day(rainy, 4, 9, 8.08, 15.92)),
+        ScenePlace("Paris", 208, day(sunny, 2, 9, 8.72, 16.97)),
+        ScenePlace("New York", 209, day(snowy, -12, -3, 7.3, 16.55)),
+    )
+}

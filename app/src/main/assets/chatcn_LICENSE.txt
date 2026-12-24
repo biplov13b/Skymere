@@ -1,0 +1,10 @@
+Pixel weather, from chatcn (https://chatcn.dev/docs/components/pixel-weather)
+Original component by Aaditya Chowdhury (@AadiChowdhury7).
+
+The lake scene, light, weather effects, numerals and drag behaviour in this app are adapted from that component,
+changed to run natively on Android at any screen size. They are used under the chatcn License:
+https://chatcn.dev/docs/license
+
+chatcn is free to use in personal and commercial projects. It is not open source, and it may not be
+redistributed or sold as a component library, UI kit, template or design system, published to a registry
+except as part of an end product, used to build a competing product, or presented as one's own work.
