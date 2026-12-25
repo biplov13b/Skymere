@@ -48,11 +48,13 @@ private fun levelsOf(h: Hour): Levels {
 enum class T { TOP, HORIZON, CURVE, GAIN, LIFT, HAZE, GLOW, HALO, CLOUD, MIST, GLITTER }
 
 /** Four inks from dark to light, never blended with each other, and how the scene is toned while they are in use. */
-class Inks(hexes: String, vararg val tone: Double) {
-    val rgb = hexes.split(' ').map { it.toInt(16) }.toIntArray()
+class Inks private constructor(val rgb: IntArray, val tone: DoubleArray) {
+    constructor(hexes: String, vararg tone: Double) : this(hexes.split(' ').map { it.toInt(16) }.toIntArray(), tone)
     val lab = Array(4) { toLab(rgb[it]) }
     /** Twelve 0..1 floats for the shader. */
     val floats = FloatArray(12) { (rgb[it / 3] shr (16 - it % 3 * 8) and 255) / 255f }
+    /** The same light in greys, with a darker black and a brighter white, since there is no colour left to tell the inks apart. */
+    val grey: Inks by lazy { Inks(IntArray(4) { val l = lab[it][0]; val g = doubleArrayOf(if (it == 0) l * .7 else if (it == 3) (l + 1) / 2 else l, .0, .0); mixed(g, g, .0) }, tone) }
 }
 private class Stop(val h: Double, val set: Inks)
 
@@ -98,6 +100,7 @@ class Palette(val a: Inks, val b: Inks, val wave: Double, private val t: Double)
     /** Blended colours, only for labels. */
     fun ink(i: Int): Int = mixed(a.lab[i], b.lab[i], t)
     fun tone(k: T) = lerp(a.tone[k.ordinal], b.tone[k.ordinal], t)
+    fun grey() = Palette(a.grey, b.grey, wave, t)
 }
 
 /** Near the poles the sun stays up or down for whole days. */

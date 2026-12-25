@@ -25,7 +25,7 @@ These files are adapted from it, in whole or in part. Paths start at `app/src/ma
 | `res/raw/air.frag` | Stars, birds, smoke and mist |
 | `res/raw/print.frag` | Lake, dot pattern and the change of colors |
 
-If another file contains code taken from these, the chatcn License covers that code too. The clips of the scene in `docs/media/` show the adapted artwork.
+If another file contains code taken from these, the chatcn License covers that code too. The clips in `docs/media/` and the two widget previews in `res/drawable-nodpi/` show the adapted artwork.
 
 **What this means if you want to reuse something.** The chatcn License lets these parts ship inside a finished app, also one whose source code is public. It does not allow:
 

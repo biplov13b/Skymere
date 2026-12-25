@@ -23,7 +23,16 @@
 </p>
 
 <p align="center">
-  <sub>Drag through the day &nbsp;·&nbsp; Swipe up for the week &nbsp;·&nbsp; Tap the name to change city</sub><br />
+  <sub>Drag through the day &nbsp;·&nbsp; Swipe up for the week &nbsp;·&nbsp; Tap the name to change city</sub>
+</p>
+
+<p align="center">
+  <img src="docs/media/widgets.webp" width="363" alt="A finger taps the button on the large widget and the day in Mumbai moves on hour by hour, then returns to the present. Below it the small widget shows Paris, Tokyo and New York." />
+  <img src="docs/media/grey.webp" width="270" alt="Black and white is switched on in the settings. The page and the scene behind it turn to shades of grey." />
+</p>
+
+<p align="center">
+  <sub>Two home screen widgets &nbsp;·&nbsp; Black and white</sub><br />
   <sub>Recorded from the app with made-up weather</sub>
 </p>
 
@@ -31,7 +40,7 @@
 
 ## What it is
 
-Skymere shows the weather as a small dithered picture in a handful of colors. The picture changes with the city, the weather and the hour. Drag across the 24 hour chart, and the sun, the sky, the rain and the temperature follow your finger.
+Skymere shows the weather as a small pixel-art picture. It changes with the city, the weather and the hour. Drag across the 24 hour chart, and the sun, the sky, the rain and the temperature follow your finger.
 
 ## Features
 
@@ -41,7 +50,9 @@ Skymere shows the weather as a small dithered picture in a handful of colors. Th
 - **The next 7 days.** Swipe up for low, high and chance of rain. Tap a day to see it in the scene.
 - **Details for the chosen hour.** Rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
 - **City menu.** Tap the city name to search, switch, sort or remove cities. "City I'm in" finds your city for you.
-- **Settings.** Units, About and a check for new versions.
+- **Two widgets.** A large one with buttons for the hour before and after, which can be made larger, and a small one with the weather now. Each asks for its city when you place it.
+- **Black and white.** One switch turns the whole app and its widgets to shades of grey.
+- **Settings.** Units, the look, About and a check for new versions.
 - **Works with what it has.** The last forecast stays on the phone and is shown when there is no internet.
 - **Phones and tablets**, upright or on their side. The app follows Android's "remove animations" setting and has descriptions for screen readers.
 

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:targetCellWidth="4" android:targetCellHeight="1" android:minWidth="245dp" android:minHeight="51dp" android:minResizeWidth="180dp" android:minResizeHeight="40dp" android:resizeMode="horizontal"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_waiting" android:previewImage="@drawable/widget_small_preview" android:description="@string/widget_small_about"
+    android:configure="com.biplov.skymere.widget.WidgetSetup" android:widgetFeatures="reconfigurable" android:widgetCategory="home_screen" />

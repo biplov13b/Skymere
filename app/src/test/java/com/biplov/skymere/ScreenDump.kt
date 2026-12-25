@@ -1,7 +1,5 @@
 package com.biplov.skymere
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,27 +9,20 @@ import com.biplov.skymere.data.*
 import com.biplov.skymere.scene.*
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.test.*
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
-import com.biplov.skymere.ui.App
 import com.biplov.skymere.ui.SceneScreen
 import com.biplov.skymere.ui.hourNow
 import org.junit.Assert.*
-import org.junit.After
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
-import java.time.Duration
 
 /** The city menu and the main scene. */
 @RunWith(RobolectricTestRunner::class)

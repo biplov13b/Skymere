@@ -4,7 +4,7 @@
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-uniform vec4 F[14];
+uniform vec4 F[15];
 uniform sampler2D land, cells;
 #define W int(F[0].x)
 #define SHOREROW int(F[0].z)
@@ -18,6 +18,7 @@ uniform sampler2D land, cells;
 #define TOP F[4].x
 #define HORIZON F[4].y
 #define CURVE F[4].z
+#define QUIETY F[14].x
 #define GAIN F[4].w
 #define LIFT F[5].x
 #define HAZE F[5].y

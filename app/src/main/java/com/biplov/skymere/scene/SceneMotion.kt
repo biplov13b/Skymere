@@ -24,8 +24,14 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
     @Volatile var hour = target; private set
     /** No lightning and nothing moving by itself, for people who turn animations off. */
     @Volatile var still = false
+    /** No lightning, for a widget: there it would strike again every two seconds. */
+    @Volatile var calm = false
+    /** Greys instead of colours. */
+    @Volatile var grey = false
     val dragging get() = mode == Mode.DRAG
     val day: Day get() = place.day
+    /** The colours of the hour shown. */
+    fun palette(grey: Boolean = this.grey) = day.palette(hour.coerceIn(0.0, 24.0)).let { if (grey) it.grey() else it }
     val nearestHour: Int get() = floor(hour + .5).toInt().coerceIn(0, day.last)
 
     private var speed = 0.0
@@ -35,7 +41,11 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
     private var rolling = 0.0
     private var owed = 0.0
     /** Seconds since the scene opened. */
-    var clock = 0.0; private set
+    @Volatile var clock = 0.0; private set
+    /** Hours a second by which the day goes on by itself, round and round. In steps, like everything else that moves here. */
+    @Volatile var pace = 0.0
+    private var ran = 0.0
+    private var beat = 0.0
     private var calmSince = 0.0
     private var struckAt = -1e9
 
@@ -89,8 +99,12 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
             if (abs(rolling) < .01 && abs(temperature - to) < .003) { temperature = to; rolling = 0.0 }
         }
         if (press < .001) press = 0.0
+        if (pace > 0 && mode == Mode.REST && !still) {
+            ran += dt * pace; val now = floor(clock * 12)
+            if (now != beat) { beat = now; hour = (hour + ran) % 24; target = hour; ran = 0.0 }
+        }
         val w = day.levels(hour.coerceIn(0.0, 24.0))
-        if (still || w.bolt < .8 || w.rain <= .5 || abs(speed) > 1.5) calmSince = clock
+        if (still || calm || w.bolt < .8 || w.rain <= .5 || abs(speed) > 1.5) calmSince = clock
         else if (clock - calmSince > .38 && sinceStrike > 4.6) struckAt = clock
     }
 

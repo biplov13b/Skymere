@@ -34,12 +34,14 @@ class SceneGl(source: Shaders) {
     /** The day before this one, and the two on their way from one to the other. */
     private var oldPic = Picture(); private var foldPic = Picture()
     private var shownDay: com.biplov.skymere.scene.Day? = null
+    private var shownBy: SceneMotion? = null
     private var turnedAt = -1e9
     /** True while one day dissolves into another. Then every frame counts. */
     var turning = false; private set
     private val quad = ByteBuffer.allocateDirect(24).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)); position(0) }
     private var layout: SceneLayout? = null
     private var seed = Int.MIN_VALUE
+    private var grey = false
     private var look: com.biplov.skymere.art.Look? = null
     private lateinit var frame: Frame
     private lateinit var upload: ByteBuffer
@@ -62,11 +64,14 @@ class SceneGl(source: Shaders) {
         layout = l; seed = place.seed; look = place.look; stillFor = FloatArray(0); shownDay = null; turning = false
     }
 
-    /** The picture itself, one red, green, blue, alpha group per cell from the top left. */
+    /** How many rows the last picture was moved up. */
+    val lift get() = frame.lift
+    private var read: ByteBuffer? = null
+    /** The picture itself, one red, green, blue, alpha group per cell from the top left. The next picture uses the same memory. */
     fun picture(l: SceneLayout, m: SceneMotion): ByteBuffer {
         paint(l, m)
-        val out = ByteBuffer.allocateDirect(l.w * l.h * 4).order(ByteOrder.nativeOrder())
-        glBindFramebuffer(GL_FRAMEBUFFER, printPic.frame); glReadPixels(0, 0, l.w, l.h, GL_RGBA, GL_UNSIGNED_BYTE, out); out.position(0)
+        val out = read?.takeIf { it.capacity() == l.w * l.h * 4 } ?: ByteBuffer.allocateDirect(l.w * l.h * 4).order(ByteOrder.nativeOrder()).also { read = it }
+        out.position(0); glBindFramebuffer(GL_FRAMEBUFFER, (if (turning) foldPic else printPic).frame); glReadPixels(0, 0, l.w, l.h, GL_RGBA, GL_UNSIGNED_BYTE, out); out.position(0)
         return out
     }
 
@@ -91,8 +96,9 @@ class SceneGl(source: Shaders) {
 
     private fun paint(l: SceneLayout, m: SceneMotion) {
         prepare(l, m)
+        if (m !== shownBy) { shownBy = m; shownDay = null; turnedAt = -1e9; turning = false } // another small scene: nothing to dissolve from
         val day = m.day
-        if (day !== shownDay) { if (shownDay != null && !m.still) keepOld(l, m) ; shownDay = day }
+        if (day !== shownDay || grey != m.grey) { if (shownDay != null && !m.still) keepOld(l, m) ; shownDay = day; grey = m.grey }
         frame.draw(m)
         val v = frame.values
         send(l)
@@ -105,7 +111,7 @@ class SceneGl(source: Shaders) {
         val done = (m.clock - turnedAt) / TURN; turning = done < 1 && !m.still
         if (turning) { bind(2, oldPic.texture); bind(3, printPic.texture); pass(fade, foldPic, v) { glUniform1i(it["before"], 2); glUniform1i(it["after"], 3); glUniform1f(it["done"], done.toFloat()) } }
     }
-    private fun ink(to: Picture, v: FloatArray) = pass(print, to, v) { glUniform1i(it["air"], 2); glUniform3fv(it["A[0]"], 4, frame.palette.a.floats, 0); glUniform3fv(it["B[0]"], 4, frame.palette.b.floats, 0) }
+    private fun ink(to: Picture, v: FloatArray) = pass(print, to, v) { glUniform1i(it["air"], 2); glUniform1f(it["grey"], if (grey) 1f else 0f); glUniform3fv(it["A[0]"], 4, frame.palette.a.floats, 0); glUniform3fv(it["B[0]"], 4, frame.palette.b.floats, 0) }
     private fun send(l: SceneLayout) {
         upload.position(0); upload.put(frame.cells); upload.position(0)
         bind(0, land); bind(1, cells); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, l.w, l.h, GL_RGBA, GL_UNSIGNED_BYTE, upload)

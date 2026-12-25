@@ -11,7 +11,7 @@ import java.nio.file.StandardCopyOption
 /** Saved places and the last good forecast of each, as small files. A damaged file counts as missing. */
 class Store(private val dir: File) {
     class Saved(val places: List<Place>, val current: Long?)
-    private val list = File(dir, "places.json"); private val choices = File(dir, "settings.json")
+    private val list = File(dir, "places.json"); private val choices = File(dir, "settings.json"); private val chosen = File(dir, "widgets.json")
     private fun file(id: Long) = File(dir, "forecast-$id.json")
     private fun airFile(id: Long) = File(dir, "air-$id.json")
 
@@ -35,16 +35,23 @@ class Store(private val dir: File) {
     fun save(id: Long, text: String, fetchedAt: Long) = write(file(id), "$fetchedAt\n$text")
     fun saveAir(id: Long, text: String, fetchedAt: Long) = write(airFile(id), "$fetchedAt\n$text")
     /** Clears away weather of places no longer in the list, such as one removed just before the app was closed. */
-    fun tidy(kept: Set<Long>) { dir.listFiles()?.forEach { f -> Regex("(?:forecast|air)-(-?\\d+)\\.json(?:\\.part)?").matchEntire(f.name)?.let { if (it.groupValues[1].toLong() !in kept) f.delete() } } }
-    fun forget(id: Long) { file(id).delete(); airFile(id).delete() }
+    fun tidy(kept: Set<Long>) { val used = kept + widgets().values.map { it.id }; dir.listFiles()?.forEach { f -> Regex("(?:forecast|air)-(-?\\d+)\\.json(?:\\.part)?").matchEntire(f.name)?.let { if (it.groupValues[1].toLong() !in used) f.delete() } } }
+    fun forget(id: Long) { if (widgets().values.any { it.id == id }) return; file(id).delete(); airFile(id).delete() }
+
+    /** The city of each widget on the home screen, by the widget's number. */
+    fun widgets(): Map<Int, Place> = try { val o = JSONObject(chosen.readText()); o.keys().asSequence().associate { it.toInt() to Place.fromJson(o.getJSONObject(it)) } }
+        catch (e: IOException) { emptyMap() } catch (e: JSONException) { emptyMap() }
+    fun widgets(change: (Map<Int, Place>) -> Map<Int, Place>) = synchronized(LOCK) { write(chosen, JSONObject().also { o -> for ((id, p) in change(widgets())) o.put("$id", p.toJson()) }.toString()) }
 
     /** Never leaves half a file behind. A full disk only means nothing is remembered. */
-    @Synchronized private fun write(to: File, text: String) {
+    private fun write(to: File, text: String) = synchronized(LOCK) {
         try {
             dir.mkdirs(); val part = File(dir, to.name + ".part"); part.writeText(text)
             Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: IOException) { println("Could not save ${to.name}: $e") }
     }
+    /** The app and its widgets each have a store of their own over the same files. */
+    private companion object { val LOCK = Any() }
 }
 
 /** When a place may be asked about again: half an hour after an answer, and after a failure in 1, 2, 4 and up to 30 minutes. */

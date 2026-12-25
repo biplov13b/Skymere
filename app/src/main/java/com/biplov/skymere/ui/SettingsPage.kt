@@ -29,6 +29,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,9 +62,12 @@ private val CARD = RoundedCornerShape(24.dp); private val ABOUT = RoundedCornerS
 private const val HOME = "https://github.com/${BuildConfig.REPO}"
 private const val MAIL = "biplovbiswas13@gmail.com"
 private const val COFFEE = "https://ko-fi.com/biplov13b"
+private val GREYS = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+/** The switch that the welcome page shows too. */
+internal const val GREY = "Black and white"; internal const val GREY_SAYS = "The whole app in shades of grey"
 
 @Composable
-private fun Say(text: String, size: TextUnit, color: Color, modifier: Modifier = Modifier, strong: Boolean = false, align: TextAlign = TextAlign.Start, lines: Int = Int.MAX_VALUE) =
+internal fun Say(text: String, size: TextUnit, color: Color, modifier: Modifier = Modifier, strong: Boolean = false, align: TextAlign = TextAlign.Start, lines: Int = Int.MAX_VALUE) =
     BasicText(text, modifier, TextStyle(color, size, if (strong) FontWeight.Medium else FontWeight.Normal, fontFamily = Sans, textAlign = align, lineHeight = size * 1.32f), maxLines = lines, overflow = TextOverflow.Ellipsis)
 private val Inks4.card get() = lerp(dark, mid, .26f)
 private val Inks4.raised get() = lerp(dark, mid, .5f)
@@ -76,7 +81,7 @@ private fun Context.mail() = open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto
 
 /** Units, updates and everything about the app. It covers the scene; [shown] runs from 0 to 1 while it comes. */
 @Composable
-fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Boolean, shown: () -> Float, onClose: () -> Unit) {
+fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Boolean, shown: () -> Float, onWelcome: () -> Unit, onClose: () -> Unit) {
     var credits by rememberSaveable { mutableStateOf(false) }; val scroll = rememberScrollState()
     BackHandler(open) { if (credits) credits = false else onClose() }
     val news = updates?.news == true; LaunchedEffect(news) { if (news) scroll.animateScrollTo(0) } // what was found stands at the top
@@ -84,10 +89,11 @@ fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Bool
         if (credits) Page("Licenses and privacy", inks, rememberScrollState(), { credits = false }) { Credits(inks) }
         else Page("Settings", inks, scroll, onClose) {
             if (updates != null && news) News(updates, inks)
+            Label("Look", inks); Card(inks) { Flip(GREY, GREY_SAYS, model.settings.grey, inks) { model.choose(model.settings.copy(grey = it)) } }
             Label("Units", inks); Units(model, inks)
             if (updates != null) { Label("Updates", inks); Card(inks) {
                 Flip("Look for new versions", "Once a day, on GitHub", model.settings.updates, inks) { model.choose(model.settings.copy(updates = it)); if (it) updates.daily() } } }
-            Spacer(Modifier.height(20.dp)); About(updates, inks) { credits = true }
+            Spacer(Modifier.height(20.dp)); About(updates, inks, onWelcome) { credits = true }
         }
     }
 }
@@ -102,9 +108,9 @@ private fun Page(title: String, inks: Inks4, scroll: ScrollState, onBack: () -> 
         content()
     }
 
-@Composable private fun Label(text: String, inks: Inks4) = Say(text, 15.sp, inks.quiet, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, strong = true)
-@Composable private fun Card(inks: Inks4, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(CARD).background(inks.card), content = content)
-@Composable private fun Divide(inks: Inks4) = Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(inks.edge))
+@Composable internal fun Label(text: String, inks: Inks4) = Say(text, 15.sp, inks.quiet, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, strong = true)
+@Composable internal fun Card(inks: Inks4, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(CARD).background(inks.card), content = content)
+@Composable internal fun Divide(inks: Inks4) = Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(inks.edge))
 
 @Composable
 private fun Units(model: WeatherModel, inks: Inks4) = Card(inks) {
@@ -116,10 +122,10 @@ private fun Units(model: WeatherModel, inks: Inks4) = Card(inks) {
     Choice("Distance", listOf(Option(false, "km", "kilometres"), Option(true, "mi", "miles")), u.miles, inks) { model.choose(s().copy(miles = it)) }
 }
 
-private class Option<A>(val value: A, val label: String, val spoken: String)
+internal class Option<A>(val value: A, val label: String, val spoken: String)
 /** A name and the few things it can be, side by side. Below the name when there are many, or the text is large. */
 @Composable
-private fun <A> Choice(name: String, options: List<Option<A>>, chosen: A, inks: Inks4, onPick: (A) -> Unit) {
+internal fun <A> Choice(name: String, options: List<Option<A>>, chosen: A, inks: Inks4, onPick: (A) -> Unit) {
     val low = options.size > 2 || LocalDensity.current.fontScale > 1.3f
     val bar = @Composable { m: Modifier -> Row(m.clip(RoundedCornerShape(16.dp)).background(inks.dark).padding(3.dp).selectableGroup()) {
         for (o in options) { val on = o.value == chosen; val fill by animateColorAsState(if (on) inks.light else inks.light.copy(alpha = 0f), tween(160), label = "fill")
@@ -132,7 +138,7 @@ private fun <A> Choice(name: String, options: List<Option<A>>, chosen: A, inks: 
 
 /** A switch with its name. */
 @Composable
-private fun Flip(name: String, says: String, on: Boolean, inks: Inks4, onFlip: (Boolean) -> Unit) {
+internal fun Flip(name: String, says: String, on: Boolean, inks: Inks4, onFlip: (Boolean) -> Unit) {
     val k by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "switch")
     Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onFlip).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) { Say(name, 17.sp, inks.light); Say(says, 14.sp, inks.quiet) }
@@ -176,14 +182,14 @@ private fun Fill(text: String, inks: Inks4, onClick: () -> Unit) =
     Box(Modifier.clip(CircleShape).background(inks.light).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.Center) { Say(text, 16.sp, inks.dark, strong = true, lines = 1) }
 
 @Composable
-private fun About(updates: Updates?, inks: Inks4, onCredits: () -> Unit) {
+private fun About(updates: Updates?, inks: Inks4, onWelcome: () -> Unit, onCredits: () -> Unit) {
     val context = LocalContext.current; val tile = lerp(inks.dark, inks.mid, .42f)
     Column(Modifier.fillMaxWidth().clip(ABOUT).background(inks.card).border(1.dp, inks.edge, ABOUT).padding(horizontal = 18.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).border(1.5.dp, inks.light.copy(alpha = .36f), RoundedCornerShape(22.dp))) { for (layer in listOf(R.drawable.ic_background, R.drawable.ic_foreground)) Image(painterResource(layer), null, Modifier.fillMaxSize().scale(1.5f), contentScale = ContentScale.Crop) }
+        Box(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).border(1.5.dp, inks.light.copy(alpha = .36f), RoundedCornerShape(22.dp))) { for (layer in listOf(R.drawable.ic_background, R.drawable.ic_foreground)) Image(painterResource(layer), null, Modifier.fillMaxSize().scale(1.5f), contentScale = ContentScale.Crop, colorFilter = if (LocalGrey.current) GREYS else null) }
         Spacer(Modifier.height(16.dp)); Say("Skymere", 28.sp, inks.light, Modifier.semantics { heading() }, strong = true, align = TextAlign.Center)
         Spacer(Modifier.height(4.dp)); Say("The day's weather over a little lake.", 16.sp, inks.quiet, align = TextAlign.Center)
         Spacer(Modifier.height(14.dp)); Say("Made by Biplov", 17.sp, inks.light, strong = true, align = TextAlign.Center)
-        Spacer(Modifier.height(4.dp)); Say("An independent Android project. Free, with no ads and no accounts.", 15.sp, inks.quiet, Modifier.padding(horizontal = 8.dp), align = TextAlign.Center)
+        Spacer(Modifier.height(4.dp)); Say("Free, with no ads and no accounts.", 15.sp, inks.quiet, Modifier.padding(horizontal = 8.dp), align = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((sign, name, go) in listOf(Triple(Sign.GITHUB, "GitHub repository") { context.web(HOME) }, Triple(Sign.MAIL, "Email") { context.mail() }))
@@ -202,6 +208,8 @@ private fun About(updates: Updates?, inks: Inks4, onCredits: () -> Unit) {
                 is State.Found -> "Version ${s.release.version} is available"; is State.Loading -> "Downloading version ${s.release.version}"; is State.Ready -> "Version ${s.release.version} is ready to install" }, tile, inks, busy) { updates.look(true) }
             Spacer(Modifier.height(10.dp))
         }
+        Entry(Sign.PLAY, "How it works", "See the welcome page again", tile, inks, onClick = onWelcome)
+        Spacer(Modifier.height(10.dp))
         Entry(Sign.CODE, "Licenses and privacy", "Credits, libraries and what leaves your phone", tile, inks, onClick = onCredits)
     }
 }
@@ -224,7 +232,7 @@ private fun Credits(inks: Inks4) {
             if (url != null) Line(Sign.OUT, inks.quiet, Modifier.padding(start = 12.dp), width = 16.dp)
         }
     Label("What leaves your phone", inks); Card(inks) {
-        note("The weather", "Open-Meteo receives your searches and the position of your cities.")
+        note("The weather", "Open-Meteo receives your searches and the position of your cities. Widgets ask about once an hour, also while the app is closed.")
         Divide(inks); note("The city you are in", "Only if you allow it, your location is used, rounded to about a kilometre, and Android's address service turns it into a name. Otherwise GeoJS is asked which city your internet connection is in.")
         Divide(inks); note("New versions", "GitHub is asked once a day whether there is a newer Skymere, unless you switch that off.")
         Divide(inks); note("Nothing else", "No ads, no accounts, no tracking.", "$HOME/blob/main/PRIVACY.md")

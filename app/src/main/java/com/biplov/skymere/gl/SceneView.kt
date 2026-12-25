@@ -19,9 +19,9 @@ import com.biplov.skymere.scene.SceneMotion
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Shows the scene. It has its own drawing thread, in step with the display, so busy screens cannot make the drag stutter. */
+/** Shows the scene. It has its own drawing thread, in step with the display, so busy screens cannot make the drag stutter. [onPainted] is called once, when the first picture is on the screen. */
 @SuppressLint("ViewConstructor")
-class SceneView(context: Context, private val motion: SceneMotion) : SurfaceView(context), SurfaceHolder.Callback, Choreographer.FrameCallback {
+class SceneView(context: Context, private val motion: SceneMotion, private val onPainted: () -> Unit = {}) : SurfaceView(context), SurfaceHolder.Callback, Choreographer.FrameCallback {
     @Volatile var sceneLayout: SceneLayout? = null
     /** False while the app is in the background. */
     @Volatile private var active = false
@@ -41,6 +41,7 @@ class SceneView(context: Context, private val motion: SceneMotion) : SurfaceView
     private var scheduled = false
     private var last = 0L
     private var drawn = ""
+    private var told = false
 
     init { holder.addCallback(this) }
 
@@ -72,12 +73,13 @@ class SceneView(context: Context, private val motion: SceneMotion) : SurfaceView
         val fresh = last == 0L; last = now; motion.step(dt)
         // At rest the picture changes only 12 times a second, 24 in rain, so most display frames need no drawing at all.
         val quick = motion.place.train || motion.day.levels(motion.hour).rain > .02
-        val now0 = "${motion.worldTime} ${if (quick) motion.rainTime else 0} ${motion.hour} ${System.identityHashCode(motion.place)} ${motion.still} ${System.identityHashCode(l)} ${motion.veil} ${motion.rise}"
+        val now0 = "${motion.worldTime} ${if (quick) motion.rainTime else 0} ${motion.hour} ${System.identityHashCode(motion.place)} ${motion.still} ${System.identityHashCode(l)} ${motion.veil} ${motion.rise} ${motion.grey}"
         if (!fresh && !motion.busy && gl?.turning != true && now0 == drawn) return
         drawn = now0
         val g = gl ?: return
         g.draw(l, motion, width3d, height3d)
         if (!EGL14.eglSwapBuffers(display, window) && EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST) { val s = holder.surface; releaseAll(); if (s.isValid) { open(s); last = 0 } }
+        if (!told) { told = true; post(onPainted) }
     }
 
     private fun open(surface: android.view.Surface) {

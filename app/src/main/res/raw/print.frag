@@ -1,7 +1,7 @@
 // Adapted for Android from the chatcn "Pixel weather" component by Aaditya Chowdhury (https://chatcn.dev), used under the chatcn License.
 // The lake, then everything to four inks, what falls in front, the digits, and the colours sweeping out from the sun.
 uniform sampler2D air;
-uniform vec3 A[4],B[4];
+uniform vec3 A[4],B[4];uniform float grey;
 out vec4 result;
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);Cell c=cellAt(p);vec4 e=texelFetch(cells,p,0)*255.+.5;int fall=int(e.b),top=int(e.a),hue=c.hue,k=0;float u=ux(p.x),o=0.;
@@ -43,4 +43,5 @@ void main(){
     vec3 own=hue==1?(k==0?vec3(.26,.09,.14):k==1?vec3(.62,.17,.15):k==2?vec3(.89,.33,.20):vec3(1.,.70,.47)):hue==2?(k==0?vec3(.30,.12,.28):k==1?vec3(.68,.27,.46):k==2?vec3(.93,.49,.62):vec3(1.,.79,.82))
       :hue==3?(k==0?vec3(.24,.15,.17):k==1?vec3(.56,.34,.21):k==2?vec3(.86,.60,.30):vec3(1.,.87,.58)):(k==0?vec3(.08,.20,.23):k==1?vec3(.19,.42,.41):k==2?vec3(.38,.67,.58):vec3(.75,.92,.78));
     ink=mix(ink,own,p.y<SHOREROW?.82:.6);}
+  if(grey>.5)ink=vec3(dot(ink,vec3(.299,.587,.114)));
   result=vec4(ink,1.);}

@@ -3,6 +3,7 @@ package com.biplov.skymere.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -55,9 +56,11 @@ internal fun Pixels(art: List<String>, firstInk: () -> Color, secondInk: () -> C
 }
 
 /** The signs on controls. These are smooth on purpose: pixels are for the weather and the scene, not for the things people press. */
-internal enum class Sign { DOWN, TICK, SEARCH, CROSS, GRIP, PIN, GEAR, BACK, NEXT, MAIL, CUP, OUT, CODE, LOAD, GITHUB }
+internal enum class Sign { DOWN, TICK, SEARCH, CROSS, GRIP, PIN, GEAR, BACK, NEXT, MAIL, CUP, OUT, CODE, LOAD, GITHUB, PLAY }
 /** The warm dot and heart, the only colour here that is not the scene's. */
 internal val NEWS = Color(0xFFFB7185)
+/** The user chose black and white. */
+internal val LocalGrey = staticCompositionLocalOf { false }
 private val CAT by lazy { PathParser().parsePathString("M12 2C6.477 2 2 6.484 2 12.017C2 16.442 4.865 20.197 8.839 21.522C9.339 21.614 9.521 21.305 9.521 21.041C9.521 20.805 9.512 20.024 9.508 19.167C6.726 19.771 6.139 17.988 6.139 17.988C5.684 16.832 5.029 16.524 5.029 16.524C4.121 15.903 5.098 15.915 5.098 15.915C6.101 15.986 6.629 16.946 6.629 16.946C7.521 18.474 8.969 18.032 9.54 17.777C9.631 17.13 9.889 16.688 10.175 16.438C7.955 16.185 5.62 15.327 5.62 11.493C5.62 10.4 6.01 9.507 6.649 8.807C6.546 8.554 6.203 7.535 6.747 6.157C6.747 6.157 7.586 5.888 9.497 7.184C10.295 6.962 11.15 6.851 12 6.847C12.85 6.851 13.705 6.962 14.505 7.184C16.414 5.888 17.251 6.157 17.251 6.157C17.797 7.535 17.454 8.554 17.351 8.807C17.991 9.507 18.38 10.4 18.38 11.493C18.38 15.337 16.041 16.182 13.813 16.43C14.172 16.741 14.492 17.353 14.492 18.29C14.492 19.633 14.48 20.716 14.48 21.041C14.48 21.309 14.66 21.62 15.167 21.52C19.138 20.192 22 16.44 22 12.017C22 6.484 17.522 2 12 2Z").toPath() }
 private val HEART by lazy { PathParser().parsePathString("M8.6 13.4C5.2 11.2 5.4 8.2 7.2 8.2C8 8.2 8.6 8.9 8.6 9.4C8.6 8.9 9.2 8.2 10 8.2C11.8 8.2 12 11.2 8.6 13.4Z").toPath() }
 /** A wheel with eight soft teeth. */
@@ -66,7 +69,7 @@ private val WHEEL by lazy { Path().apply {
     for (k in 0 until 8) for ((d, r) in listOf(-13.0 to 6.3, -8.5 to 8.4, 8.5 to 8.4, 13.0 to 6.3)) at(k * 45 + d, r).let { if (k == 0 && d == -13.0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }; close() } }
 
 @Composable
-internal fun Line(sign: Sign, color: Color, modifier: Modifier = Modifier, width: Dp = 20.dp, pen: Float = 2f) = Canvas(modifier.size(width)) {
+internal fun Line(sign: Sign, color: Color, modifier: Modifier = Modifier, width: Dp = 20.dp, pen: Float = 2f) { val warm = if (LocalGrey.current) color else NEWS; Canvas(modifier.size(width)) {
     val u = size.width / 20; @Suppress("NAME_SHADOWING") val pen = Stroke(pen * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
     fun path(vararg p: Float) = drawPath(Path().apply { moveTo(p[0] * u, p[1] * u); for (i in 2 until p.size step 2) lineTo(p[i] * u, p[i + 1] * u) }, color, style = pen)
     when (sign) {
@@ -82,15 +85,16 @@ internal fun Line(sign: Sign, color: Color, modifier: Modifier = Modifier, width
         Sign.CUP -> {
             drawPath(Path().apply { moveTo(2.8f * u, 5 * u); lineTo(14.4f * u, 5 * u); lineTo(14.4f * u, 11.4f * u); cubicTo(14.4f * u, 15.2f * u, 11.6f * u, 16.8f * u, 8.6f * u, 16.8f * u); cubicTo(5.6f * u, 16.8f * u, 2.8f * u, 15.2f * u, 2.8f * u, 11.4f * u); close()
                 moveTo(14.4f * u, 6.6f * u); cubicTo(18.6f * u, 6.6f * u, 18.6f * u, 12.4f * u, 14.2f * u, 12.4f * u) }, color, style = pen)
-            scale(u, u, Offset.Zero) { drawPath(HEART, NEWS) }
+            scale(u, u, Offset.Zero) { drawPath(HEART, warm) }
         }
         Sign.OUT -> { path(8f, 4.5f, 4.5f, 4.5f, 4.5f, 15.5f, 15.5f, 15.5f, 15.5f, 12f); path(11.5f, 3.5f, 16.5f, 3.5f, 16.5f, 8.5f); path(16.5f, 3.5f, 9.5f, 10.5f) }
         Sign.CODE -> { path(6f, 5.5f, 1.8f, 10f, 6f, 14.5f); path(14f, 5.5f, 18.2f, 10f, 14f, 14.5f); path(11.5f, 4f, 8.5f, 16f) }
         Sign.LOAD -> { path(10f, 3f, 10f, 12.5f); path(6f, 8.7f, 10f, 12.7f, 14f, 8.7f); path(4f, 16.8f, 16f, 16.8f) }
+        Sign.PLAY -> { drawCircle(color, 8f * u, Offset(10 * u, 10 * u), style = pen); path(8.3f, 6.8f, 13.2f, 10f, 8.3f, 13.2f, 8.3f, 6.8f) }
         Sign.GITHUB -> scale(u * 20 / 24, u * 20 / 24, Offset.Zero) { drawPath(CAT, color) }
         Sign.PIN -> {
             drawPath(Path().apply { moveTo(10 * u, 18 * u); cubicTo(6 * u, 13.5f * u, 4 * u, 11 * u, 4 * u, 8 * u); cubicTo(4 * u, 0f, 16 * u, 0f, 16 * u, 8 * u); cubicTo(16 * u, 11 * u, 14 * u, 13.5f * u, 10 * u, 18 * u); close() }, color, style = pen)
             drawCircle(color, 2 * u, Offset(10 * u, 8 * u))
         }
     }
-}
+} }

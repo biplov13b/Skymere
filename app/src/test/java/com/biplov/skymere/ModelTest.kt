@@ -20,7 +20,7 @@ class ModelTest {
     private fun model() = WeatherModel(Store(dir), Service { u -> if ("air-quality" in u) { airCalls++; airText ?: throw ServiceException(Trouble.UNREACHABLE) } else { calls++; fail?.let { throw ServiceException(it) }; text } }, { time }, queue).also { settle() }
     private var airCalls = 0; private var airText: String? = null
     private fun settle() = queue.scheduler.advanceUntilIdle()
-    @Before fun start() = Dispatchers.setMain(queue)
+    @Before fun start() { Dispatchers.setMain(queue); Store(dir).save(Settings(welcomed = true)) }
     @After fun end() { Dispatchers.resetMain(); dir.deleteRecursively() }
 
     @Test fun firstPlaceArrivesAndIsRememberedOffline() {
@@ -30,6 +30,18 @@ class ModelTest {
         val again = model(); assertEquals(a, again.current); assertNotNull(again.forecast(a)); again.resume(); settle()
         assertEquals(Trouble.UNREACHABLE, again.trouble(a)); assertEquals("Updated 3 h ago", ageText(again.forecast(a)!!.fetchedAt, again.now)); assertTrue(sceneOf(a, again.forecast(a), again.now).known)
         fail = null; again.resume(); settle(); assertNull(again.trouble(a)); assertNull(ageText(again.forecast(a)!!.fetchedAt, again.now))
+    }
+
+    /** Nothing is looked up for someone new until they have chosen on the welcome page, and that page comes only once. */
+    @Test fun someoneNewChoosesFirst() {
+        java.io.File(dir, "settings.json").delete(); var asked = 0; fun make() = WeatherModel(Store(dir), Service { if ("geojs" in it) asked++; world(it) }, { time }, queue)
+        val m = make(); assertTrue(m.greeting); m.resume(); settle(); assertNull(m.current); assertEquals(0, asked)
+        m.welcomed(); settle(); assertFalse(m.greeting); m.resume(); settle(); assertEquals("a search may be under way", 0, asked)
+        val later = make(); assertFalse(later.greeting); later.resume(); settle(); assertEquals(1, asked); assertNotNull(later.current)
+    }
+    @Test fun aListOnlyLookedAtIsNotChanged() {
+        val m = model(); m.open(a); settle(); val look = WeatherModel(Store(dir), Service(::world), { time }, queue, keep = false); settle(); look.open(b); settle(); assertEquals(b, look.current)
+        val again = model(); assertEquals(listOf(a), again.places.toList()); assertEquals(a, again.current)
     }
 
     @Test fun weatherOfAForgottenCityIsClearedAway() {

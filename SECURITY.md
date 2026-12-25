@@ -9,7 +9,7 @@
 
 ## What matters most here
 
-Skymere is a small app, but these parts deserve care:
+These parts need the most care:
 
 1. **Updates.** Anything that could make the app accept or offer a file that is not the real release.
 2. **Location and privacy.** Anything that sends more than [PRIVACY.md](PRIVACY.md) says, or sends it to someone else.
@@ -34,4 +34,4 @@ Please include:
 
 ## What happens next
 
-Skymere is a small independent project, so there is no fixed response time. Reports are read and answered as soon as possible. Please allow reasonable time for a fix before you publish details.
+Reports are read and answered as soon as possible. Please allow reasonable time for a fix before you publish details.

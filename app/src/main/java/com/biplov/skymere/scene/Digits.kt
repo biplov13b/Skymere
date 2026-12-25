@@ -5,7 +5,6 @@ package com.biplov.skymere.scene
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 
 /** The numerals: a 5 by 10 skeleton of thick square strokes on a 32 by 62 grid, with softened outer corners. */

@@ -1,26 +1,31 @@
 package com.biplov.skymere
 
+import android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID
+import android.content.Intent
 import android.graphics.Color
-import android.icu.util.LocaleData
-import android.icu.util.ULocale
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.biplov.skymere.data.Here
 import com.biplov.skymere.data.Service
 import com.biplov.skymere.data.Store
-import com.biplov.skymere.data.Units
-import com.biplov.skymere.data.Wind
+import com.biplov.skymere.data.phoneUnits
 import com.biplov.skymere.ui.App
+import com.biplov.skymere.ui.Launch
 import com.biplov.skymere.update.Install
 import com.biplov.skymere.update.Updates
+import com.biplov.skymere.widget.Widgets
 import java.io.File
+import java.time.Duration
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private val model: WeatherModel by viewModels { viewModelFactory { initializer { WeatherModel(Store(File(applicationContext.filesDir, "weather")), Service(), device = Here(applicationContext)::place) } } }
@@ -32,13 +37,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
-        setContent { App(model, updates) }
+        if (savedInstanceState == null) openFrom(intent)
+        val launch = if (savedInstanceState == null) Launch().also(::takeOver) else null
+        setContent {
+            App(model, updates, launch)
+            LaunchedEffect(model.settings.grey) { val grey = model.settings.grey // Android's launch screen comes before the app, so it has to know already
+                splashScreen.setSplashScreenTheme(if (grey) R.style.GreyLaunch else 0); window.setBackgroundDrawable(ColorDrawable(getColor(if (grey) R.color.night_grey else R.color.night))) }
+        }
     }
-    override fun onStart() { super.onStart(); model.phone = phoneUnits(); model.resume(); if (model.settings.updates) updates.daily() }
-    /** What is usual where the phone's language and region say it is. */
-    private fun phoneUnits(): Units {
-        val system = LocaleData.getMeasurementSystem(ULocale.getDefault()); val us = system == LocaleData.MeasurementSystem.US; val miles = us || system == LocaleData.MeasurementSystem.UK
-        return Units(us, DateFormat.is24HourFormat(this), if (miles) Wind.MPH else Wind.KMH, us, miles)
+    /** Leaves Android's launch screen up until the app has drawn the same picture under it. */
+    private fun takeOver(launch: Launch) = splashScreen.setOnExitAnimationListener { screen ->
+        screen.iconView?.let { val at = IntArray(2); it.getLocationInWindow(at); launch.center = Offset(at[0] + it.width / 2f, at[1] + it.height / 2f); launch.size = it.width.toFloat() }
+        val ran = screen.iconAnimationStart?.let { Duration.between(it, Instant.now()).toMillis().coerceIn(0, 2000) } ?: 2000
+        launch.from = System.nanoTime() - ran * 1_000_000
+        screen.postOnAnimation { screen.postOnAnimation { screen.remove() } }
     }
-    override fun onStop() { model.pause(); super.onStop() }
+    override fun onStart() { super.onStart(); model.phone = phoneUnits(this); model.resume(); if (model.settings.updates && !model.greeting) updates.daily() }
+    override fun onStop() { model.pause(); Widgets.drawAll(this); super.onStop() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openFrom(intent) }
+    /** A widget was tapped: shows its city. */
+    private fun openFrom(widget: Intent) { val id = widget.getIntExtra(EXTRA_APPWIDGET_ID, 0); if (id != 0 && !model.greeting) Widgets.city(this, id)?.let(model::open) }
 }

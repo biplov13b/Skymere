@@ -55,7 +55,7 @@ private val EDGE = 12.dp
 private val style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal)
 
 @Composable
-private fun Words(text: String, size: TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Start, lines: Int = 1, color: () -> Color) =
+internal fun Words(text: String, size: TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Start, lines: Int = 1, color: () -> Color) =
     BasicText(text, modifier, style.copy(fontSize = size, fontWeight = weight, textAlign = align), maxLines = lines, color = { color() })
 
 /** The next seven days and the details of the chosen hour, on the scene's dark colour. [side] puts the two next to each other. */

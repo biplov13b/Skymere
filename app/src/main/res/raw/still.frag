@@ -65,5 +65,7 @@ void main(){
         if(float(p.y-SHOREROW)<(bottom-71.)*2.){float roll=fbm((u+drift)/10.,v/4.+kf*5.);
           float d=(k==0?1.:k==1?.62:.22)+(roll-.45)*.75+sm(9.*grow,0.,bottom-v)*.62+FLASH*(.5+roll*.9);o=mix(o,d,sm(0.,.3,STORM));}}
       // Rain shafts lean across the far slopes.
-      if(RAIN>.02&&squareY(v)>=42.){float q=sin((u+v*.5+HOUR*9.)/8.5);if(q>.1)o+=min(1.95-o,(q-.1)*.6)*RAIN;}}}
+      if(RAIN>.02&&squareY(v)>=42.){float q=sin((u+v*.5+HOUR*9.)/8.5);if(q>.1)o+=min(1.95-o,(q-.1)*.6)*RAIN;}}
+    // The sky calms down around the words, so they can be read in any weather.
+    o=mix(o,TOP,.9*sm(QUIETX+18.,QUIETX-3.,u)*sm(QUIETY+11.,QUIETY-3.,v));}
   result=pack(o);}

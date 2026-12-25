@@ -12,7 +12,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
@@ -71,7 +70,7 @@ class Frame(private val l: SceneLayout, private val map: ArtMap, seed: Int, look
     }
 
     /** Highest the sun may stand over the shore, in units, so it never sits behind the place name or the temperature. */
-    private fun zenith(lift: Int) = min(52 * l.skyScale, (l.horizon - lift - (if (l.wide) l.nameY + 26 else l.digitsBottom + 26)) / 2.0).let { if (l.card) l.horizon * .34 else if (l.horizon == 142) 52.0 else it.coerceAtLeast(6.0) }
+    private fun zenith(lift: Int) = min(52 * l.skyScale, (l.horizon - lift - (if (l.wide) l.nameY + 26 else max(l.digitsBottom, l.quietY) + 26)) / 2.0).let { if (l.card) l.horizon * .34 else if (l.horizon == 142) 52.0 else it.coerceAtLeast(6.0) }
     /** Sun and moon shrink with a small picture. */
     private val disc = if (l.card) .5 else 1.0
 
@@ -80,7 +79,7 @@ class Frame(private val l: SceneLayout, private val map: ArtMap, seed: Int, look
 
     fun draw(m: SceneMotion) {
         val rise = m.rise; lift = floor(l.lift * rise + .5).toInt(); val zenith = zenith(0).let { it + (min(it, zenith(l.lift)) - it) * rise }
-        val day = m.day; val h = m.hour.coerceIn(0.0, 24.0); val s = day.solar(h); val w = day.levels(h); val p = day.palette(h); palette = p
+        val day = m.day; val h = m.hour.coerceIn(0.0, 24.0); val s = day.solar(h); val w = day.levels(h); val p = m.palette(); palette = p
         val t = m.worldTime; val flash = m.flash
         val night = nightAt(s)
         // A little mist lies on the lake through every night.
@@ -92,7 +91,9 @@ class Frame(private val l: SceneLayout, private val map: ArtMap, seed: Int, look
         val lit = (1 - night) * (1 - w.storm * .85) * (1 - murk * .7)
         val settled = day.settled(h)
         // Sun and moon on the original picture, then stretched to this window. Discs move a whole cell at a time, so they stay round.
-        fun column(x: Double) = floor((x * l.w / 276.0 * 2) + .5) / 2 - l.originX / 2.0
+        // In the small widget they pass between the words and the temperature.
+        val to = l.digitsLeft / 2.0 - 6; val from = min(l.quietX / 2.0 + 8, to); val across = to - from
+        fun column(x: Double) = floor((if (l.card) from + x / 98 * across else x * l.w / 276.0) * 2 + .5) / 2 - l.originX / 2.0
         fun row(y: Double) = floor((71 - (71 - y) / 52 * zenith) * 2 + .5) / 2
         val st = (s - 6) / 14; val sunX = lerp(8.0, 90.0, st) + 10 * sin(PI * st.coerceIn(0.0, 1.0)); val sunY = 62 - 43 * sin(PI * st.coerceIn(-.2, 1.2))
         val mt = ((if (s < 12) s + 24 else s) - 18.6) / 11.4; val moonX = lerp(14.0, 88.0, mt); val moonY = 64 - 40 * sin(PI * mt.coerceIn(-.2, 1.2))
@@ -117,6 +118,7 @@ class Frame(private val l: SceneLayout, private val map: ArtMap, seed: Int, look
         put(h, t % 9.6, m.negative.n(), p.wave) // every wave repeats within 9.6 seconds
         put((if (day0) sunX else moonX) * l.w / 138.0, water - (71 - if (day0) sunY else moonY) / 52 * zenith * 2, 340 * max(1.0, hypot(l.w.toDouble(), l.h.toDouble()) / 396), smoke)
         put((l.quietX - l.originX) / 2.0, HOUSE_X + 16.2, HOUSE_Y - .6, cloudCount.toDouble())
+        put(71 - (l.horizon - l.quietY - lift) / 2.0, 0.0, 0.0, 0.0)
         cells.fill(0)
         stars(night * (1 - w.storm * 1.3).coerceIn(0.0, 1.0) * (1 - w.fog * .95), t, mx, my)
         birds(s, lit * (1 - w.snow), t)
@@ -241,7 +243,7 @@ class Frame(private val l: SceneLayout, private val map: ArtMap, seed: Int, look
 
     companion object {
         /** Groups of four numbers in [values]; the shader's F. */
-        const val COUNT = 14
+        const val COUNT = 15
         private val BIRDS = doubleArrayOf(70.0, 34.0, 63.0, 31.0, 59.0, 36.0, 52.0, 33.0, 47.0, 38.0)
         private val WINGS_UP = intArrayOf(-4, -3, -3, -2, -2, -1, -1, -1, 0, 0, 1, -1, 2, -1, 3, -2, 4, -3, 0, 1)
         private val WINGS_DOWN = intArrayOf(-4, 2, -3, 1, -2, 0, -1, 0, 0, 0, 1, 0, 2, 0, 3, 1, 4, 2, 0, 1)

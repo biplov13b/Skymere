@@ -1,0 +1,193 @@
+package com.biplov.skymere.ui
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.biplov.skymere.data.Reading
+import com.biplov.skymere.data.Units
+import com.biplov.skymere.gl.Painter
+import com.biplov.skymere.gl.Print
+import com.biplov.skymere.scene.*
+import com.biplov.skymere.scene.Sample.on
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+/** Everything in a small phone is laid out as on one this wide, then drawn smaller. */
+private const val WIDTH = 411f
+
+/**
+ * A small phone that shows one thing the app can do. [play] starts from the pose [rest] leaves it in and ends there.
+ * It uses the app's own parts, so it always looks like the app. A place is given in parts of the small screen.
+ */
+internal abstract class Mini(val title: String, val says: String, protected val home: ScenePlace, private val hour0: Double) {
+    var motion = SceneMotion(home, hour0); private set
+    var picture by mutableStateOf<Print?>(null); private set
+    var tones by mutableStateOf(Tones.of(motion.palette())); private set
+    var hour by mutableFloatStateOf(hour0.toFloat()); private set
+    var layout by mutableStateOf<SceneLayout?>(null)
+    var veil by mutableFloatStateOf(0f)
+    /** Where the finger is, and how firmly it presses. */
+    var finger by mutableStateOf(Offset.Zero); private set
+    var press by mutableFloatStateOf(0f); private set
+    private val spare = arrayOfNulls<Bitmap>(3); private var turn = 0
+
+    open fun rest() { motion = SceneMotion(home, hour0); press = 0f; veil = 0f }
+    abstract suspend fun play(scope: CoroutineScope)
+    @Composable open fun Over(l: SceneLayout) {}
+
+    suspend fun paint(painter: Painter?, seconds: Double) {
+        val l = layout ?: return; motion.veil = veil
+        turn = (turn + 1) % spare.size; val print = painter?.paint(l, motion, seconds, spare[turn])
+        if (print == null) motion.step(seconds) else { spare[turn] = print.bitmap; picture = print }
+        hour = motion.hour.toFloat(); val t = Tones.of(motion.palette()); if (t != tones) tones = t
+    }
+
+    protected suspend fun down(at: Offset) { finger = at; run(180) { press = it } }
+    protected suspend fun up() = run(200) { press = 1 - it }
+    protected suspend fun tap(at: Offset) { down(at); delay(140); up() }
+    protected suspend fun slide(to: Offset, ms: Int, each: (Offset) -> Unit = {}) { val from = finger; animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOut)) { k, _ -> finger = from + (to - from) * k; each(finger) } }
+    protected suspend fun run(ms: Int, each: (Float) -> Unit) = animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOut)) { k, _ -> each(k) }
+
+    /** The finger holds the bars and goes from hour to hour. */
+    protected suspend fun drag(vararg stops: Pair<Double, Int>) {
+        val l = layout ?: return; fun at(h: Double) = Offset((l.barX(h) / l.w).toFloat(), (l.barBase - 12f) / l.h)
+        motion.drag(hour0); down(at(hour0)); var from = hour0
+        for ((to, ms) in stops) { val was = from; animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOut)) { k, _ -> val h = was + (to - was) * k; finger = at(h); motion.drag(h) }; from = to }
+        motion.release(); up()
+    }
+}
+
+internal class DayMini : Mini("Drag across the day", "Hold the chart and slide. The sky follows.", Sample.places[1], 17.5) {
+    override suspend fun play(scope: CoroutineScope) { delay(700); drag(6.0 to 2700, 21.0 to 3600, 17.5 to 1300); delay(1100) }
+}
+
+internal class WeekMini(private val lifts: (SceneMotion) -> Lift) : Mini("Swipe up for the week", "Seven days and every detail are below.", Sample.places[8].on(Sample.week[SAT].first), 14.0) {
+    private var lift by mutableStateOf(lifts(motion)); private var chosen by mutableIntStateOf(SAT)
+    private val days = Sample.week.mapIndexed { i, (day, chance) -> val d = FRIDAY.plusDays(i - 1L); val name = if (i == 0) "Today" else d.dayOfWeek.name.lowercase().replaceFirstChar(Char::uppercase); Ahead(i, d, name.take(if (i == 0) 5 else 3), name, day, chance) }
+    override fun rest() { super.rest(); chosen = SAT; lift = lifts(motion) }
+    private fun choose(i: Int) { chosen = i; motion.update(home.on(days[i].day)) }
+    override suspend fun play(scope: CoroutineScope) {
+        val l = layout ?: return; val step = WIDTH / l.w * l.h // the small screen's height, as large as it would really be
+        fun row(i: Int) = Offset(.3f, (l.strip * WIDTH / l.w + 43 + 50 * i + 25) / step)
+        delay(500); lift.show(false); choose(0); delay(1100)
+        down(Offset(.5f, .8f)); var y = .8f; slide(Offset(.5f, .4f), 560) { lift.by((it.y - y) * l.h * l.cell); y = it.y }; lift.letGo(-1f - lift.flick); up(); delay(1000)
+        tap(row(1)); choose(1); delay(1500); tap(row(SAT)); choose(SAT); delay(2600)
+    }
+    @Composable override fun Over(l: SceneLayout) {
+        val travel = (l.h - l.strip) * l.cell; SideEffect { lift.travel = travel.toFloat() }; val a = days[chosen]
+        val details = remember(chosen) { tiles(Reading(0, a.day.hours[14].temp.toDouble(), a.day.hours[14].temp - 3.0, 78.0, (a.chance ?: 0).toDouble(), 1.0, if (a.chance == 0) 0.0 else 13.6, 9000.0, 16.0, 315.0, 43.0, 1.0, 8.72, 16.97), null, 14, a.day, Units(), false) }
+        if (lift.there) WeekPage(days, chosen, "${a.name} at 2 pm", details, { tones }, lift, false, PaddingValues(), Modifier.fillMaxWidth().height(with(LocalDensity.current) { travel.toDp() }).graphicsLayer { translationY = l.h * l.cell - lift.at * travel }) {}
+    }
+    private companion object { const val SAT = 2; val FRIDAY: LocalDate = LocalDate.of(2027, 1, 1) }
+}
+
+internal class CityMini : Mini("Tap the name for cities", "Search, switch, or let it find you.", Sample.places[5], 17.0) {
+    private var here by mutableStateOf(home); private val cities = listOf(9, 1, 5, 8).map { Sample.places[it] }
+    override fun rest() { super.rest(); veil = 1f; here = home }
+    private suspend fun turn(open: Boolean) { val from = veil; run(260) { veil = from + ((if (open) 1 else 0) - from) * it } }
+    override suspend fun play(scope: CoroutineScope) {
+        val l = layout ?: return; val name = Offset((l.nameX + 26f) / l.w, (l.nameY + 8f) / l.h)
+        fun row(p: ScenePlace) = Offset(.42f, (l.nameY * WIDTH / l.w + 27 + PILL_Y.value + 10 + 8 + 50 + 15 + 50 * cities.indexOf(p) + 25) / (WIDTH / l.w * l.h))
+        suspend fun go(p: ScenePlace) { tap(row(p)); here = p; motion.show(p, 17.0); turn(false) }
+        delay(600); turn(false); delay(1100); tap(name); turn(true); delay(600); go(cities[0]); delay(1900); tap(name); turn(true); delay(500); go(home); delay(1500); tap(name); turn(true); delay(500)
+    }
+    @Composable override fun Over(l: SceneLayout) {
+        if (veil == 0f) return
+        val inks = tones; val top = with(LocalDensity.current) { (l.nameY * l.cell).toDp() } + 27.dp + PILL_Y + 10.dp; val left = with(LocalDensity.current) { (l.nameX * l.cell).toDp() } - PILL_X
+        Column(Modifier.offset(left.coerceAtLeast(0.dp), top).width(292.dp).graphicsLayer { alpha = (veil / .2f).coerceIn(0f, 1f); translationY = (veil - 1) * 10.dp.toPx(); scaleY = .3f + .7f * veil; transformOrigin = TransformOrigin(0f, 0f) }.clip(RoundedCornerShape(24.dp)).background(inks.dark)
+            .border(1.dp, inks.light.copy(alpha = .14f), RoundedCornerShape(24.dp)).padding(8.dp)) {
+            @Composable fun line(sign: Sign?, words: String, more: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(33.dp)) { if (sign != null) Line(sign, inks.light) }; Say(words, 17.sp, inks.light, Modifier.weight(1f)); more() }
+            @Composable fun rule() = Box(Modifier.padding(horizontal = 12.dp, vertical = 7.dp).fillMaxWidth().height(1.dp).background(inks.light.copy(alpha = .18f)))
+            line(Sign.SEARCH, "Search"); rule()
+            for (p in cities) { val now = p.day.hours[17]; Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (p === here) inks.mix(inks.light, inks.dark, .13f) else inks.dark)) {
+                line(if (p === here) Sign.TICK else null, p.name) { Pixels(weatherIcon(now.sky, 17 > p.day.sunset), inks.light, inks.soft); Say("${now.temp}°", 17.sp, inks.light, Modifier.padding(start = 10.dp), strong = true) } } }
+            rule(); line(Sign.PIN, "City I'm in")
+        }
+    }
+}
+
+internal class GreyMini : Mini("Go black and white", "It's the first switch in the settings.", Sample.places[6].on(Sample.clear), 16.0) {
+    private var page by mutableFloatStateOf(0f); private var on by mutableStateOf(true)
+    override fun rest() { super.rest(); page = 0f; on = true; motion.grey = true }
+    init { motion.grey = true }
+    override suspend fun play(scope: CoroutineScope) {
+        val l = layout ?: return
+        delay(700); on = false; motion.grey = false; delay(1500)
+        tap(Offset((l.digitsRight - Digits.RING * l.digitScale.toFloat() / 2) / l.w, (l.digitsBottom + 6f) / l.h)); run(300) { page = it }; delay(700)
+        tap(Offset(.84f, .185f)); on = true; motion.grey = true; delay(1300); run(260) { page = 1 - it }; delay(500); drag(20.0 to 2000, 16.0 to 1600); delay(900)
+    }
+    @Composable override fun Over(l: SceneLayout) {
+        if (page == 0f) return
+        val k by animateFloatAsState(if (on) 1f else 0f, tween(320), label = "grey"); val own = remember { Inks4(motion.palette(false)) }; val greys = remember { Inks4(motion.palette(true)) }; val inks = own.to(greys, k)
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = page; translationY = (1 - page) * 56.dp.toPx() }.background(inks.dark).padding(start = 16.dp, end = 16.dp, top = 38.dp)) {
+            Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) { Line(Sign.BACK, inks.light, Modifier.padding(end = 10.dp), width = 24.dp); Say("Settings", 24.sp, inks.light, strong = true) }
+            Label("Look", inks); Card(inks) { Flip(GREY, GREY_SAYS, on, inks) {} }
+            Label("Units", inks); Card(inks) {
+                Choice("Temperature", listOf(Option(false, "°C", ""), Option(true, "°F", "")), false, inks) {}; Divide(inks)
+                Choice("Clock", listOf(Option(false, "12 h", ""), Option(true, "24 h", "")), false, inks) {}; Divide(inks)
+                Choice("Rain", listOf(Option(false, "mm", ""), Option(true, "in", "")), false, inks) {}
+            }
+        }
+    }
+}
+
+/** One small phone, [w] by [h] real pixels. */
+@Composable
+internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
+    val real = LocalDensity.current; val small = Density(w / WIDTH, 1f)
+    val measurer = rememberTextMeasurer(); val name = remember(p, w) { maxOf(measurer.measure(p.motion.place.name, NameStyle, maxLines = 1, density = small).size.width + with(small) { 26.dp.roundToPx() }, measurer.measure("Sunset 6:06 pm", TextStyle(fontSize = 17.sp, fontFamily = Sans), maxLines = 1, density = small).size.width) }
+    val l = remember(p, w, h, name) { SceneLayout.of(w, h, small.density, Insets(top = (30 * small.density).roundToInt()), name) }
+    SideEffect { p.layout = l }
+    val round = RoundedCornerShape(with(real) { (w * .115f).toDp() })
+    Box(modifier.size(with(real) { w.toDp() }, with(real) { h.toDp() }).clip(round)) { CompositionLocalProvider(LocalDensity provides small) {
+        val soft = Modifier.graphicsLayer { val v = (p.veil * l.blur * l.cell - .5f) / .57735f; renderEffect = if (v > .1f) BlurEffect(v, v, TileMode.Clamp) else null }
+        fun cells(x: Int, y: Int) = IntOffset(x * l.cell, y * l.cell)
+        Box(Modifier.fillMaxSize().then(soft)) {
+            Canvas(Modifier.fillMaxSize()) { drawRect(p.tones.dark); p.picture?.let { drawImage(it.bitmap.asImageBitmap(), dstOffset = IntOffset(0, -it.lift * l.cell), dstSize = IntSize(l.w * l.cell, l.h * l.cell), filterQuality = FilterQuality.None) } }
+            // The words that belong to the bars leave with them.
+            if (p.motion.place.known) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - (p.motion.rise * 2.5f).coerceAtMost(1f) }) {
+                for (n in intArrayOf(0, 6, 12, 18)) Words(if (n == 0) "12 am" else hourName(n, false), 13.sp, Modifier.offset { cells(l.barX(n.toDouble()).toInt() - 3, l.barBase + 4) }) { p.tones.soft }
+                Box(Modifier.offset { IntOffset((l.barX(p.hour.toDouble()) * l.cell).roundToInt() - 40.dp.roundToPx(), (l.barBase - 32) * l.cell - 23.sp.roundToPx()) }.width(80.dp), Alignment.Center) { Words(hourName(p.hour.roundToInt().coerceIn(0, 24), false), 17.sp, weight = FontWeight.Medium) { p.tones.light } }
+            }
+        }
+        val place = p.motion.place; val at = p.hour.roundToInt().coerceIn(0, 24)
+        Column(Modifier.offset { cells(l.nameX, l.nameY) }) {
+            Row(Modifier.drawBehind { if (p.veil > 0) { val a = (p.veil * 2).coerceAtMost(1f); drawRoundRect(p.tones.dark, Offset(-PILL_X.toPx(), -PILL_Y.toPx()), Size(size.width + 28.dp.toPx(), size.height + 2 * PILL_Y.toPx()), CornerRadius(18.dp.toPx()), alpha = a) } }, verticalAlignment = Alignment.CenterVertically) {
+                BasicText(place.name, style = NameStyle, maxLines = 1, color = { p.tones.light }); Line(Sign.DOWN, p.tones.light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * p.veil })
+            }
+            Words(place.day.label(at.toDouble(), false), 17.sp, Modifier.padding(top = 3.dp).graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }) { p.tones.light }
+        }
+        val gear = 22.dp
+        Line(Sign.GEAR, p.tones.light, Modifier.offset { IntOffset(((l.digitsRight - Digits.RING * l.digitScale / 2) * l.cell - (gear / 2).toPx()).roundToInt(), (l.digitsBottom * l.cell - (gear / 2 + 11.dp).toPx()).roundToInt()) }.graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }, width = gear)
+        p.Over(l)
+        Box(Modifier.offset { IntOffset((p.finger.x * w - 29.dp.toPx()).roundToInt(), (p.finger.y * h - 29.dp.toPx()).roundToInt()) }.size(58.dp).graphicsLayer { alpha = p.press; scaleX = 1.25f - .25f * p.press; scaleY = scaleX }
+            .background(Color.White.copy(alpha = .4f), CircleShape).border(2.5.dp, Color.White.copy(alpha = .85f), CircleShape))
+    } }
+}

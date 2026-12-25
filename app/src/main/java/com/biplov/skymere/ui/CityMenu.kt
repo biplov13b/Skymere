@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -79,15 +81,17 @@ private sealed interface Found { data object Idle : Found; data object Looking :
 
 /**
  * The small city menu that drops from the city's name: saved cities at first, matches while typing. [unfold] runs from 0 to 1.
- * Holding a city starts [editing], where each city is a box with a cross on its corner. Only Done or closing ends that.
+ * Holding a city starts [editing], where each city is a box with a cross on its corner. Only Done or closing ends that. Without [onEdit] the list can only be chosen from.
+ * [seek] puts the cursor into the search.
  */
 @Composable
-fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Float, editing: Boolean, onEdit: (Boolean) -> Unit, onNear: () -> Unit, onOpen: (Place) -> Unit) {
+fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Float, editing: Boolean, onEdit: ((Boolean) -> Unit)?, seek: Boolean = false, onNear: () -> Unit, onOpen: (Place) -> Unit) {
     val focus = LocalFocusManager.current; val view = LocalView.current; val scope = rememberCoroutineScope()
     DisposableEffect(Unit) { onDispose { model.forgetRemoved() } }
     LaunchedEffect(open) { if (open) model.refreshAll() }
     LaunchedEffect(model.removed) { if (model.removed != null) { delay(7000); model.forgetRemoved() } }
-    LaunchedEffect(model.places.isEmpty()) { if (model.places.isEmpty()) onEdit(false) }
+    LaunchedEffect(model.places.isEmpty()) { if (model.places.isEmpty()) onEdit?.invoke(false) }
+    val field = remember { FocusRequester() }; LaunchedEffect(seek) { if (seek) field.requestFocus() }
     var typed by rememberSaveable { mutableStateOf("") }; var attempt by remember { mutableIntStateOf(0) }; var found by remember { mutableStateOf<Found>(Found.Idle) }
     LaunchedEffect(typed.trim(), attempt) {
         if (typed.trim().length < 2) { found = Found.Idle; return@LaunchedEffect }
@@ -128,13 +132,13 @@ fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Floa
             Column(Modifier.padding(8.dp)) {
                 if (editing) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText("Edit cities", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "Edit cities. Drag to reorder." }, body.copy(fontWeight = FontWeight.Medium))
-                    Chip("Done", inks.light, inks.dark, Modifier.padding(end = 6.dp)) { onEdit(false) }
-                } else BasicTextField(typed, { typed = it.take(80) }, Modifier.fillMaxWidth().semantics { contentDescription = "Search for a city" }, textStyle = body, singleLine = true, cursorBrush = SolidColor(inks.light),
+                    Chip("Done", inks.light, inks.dark, Modifier.padding(end = 6.dp)) { onEdit?.invoke(false) }
+                } else BasicTextField(typed, { typed = it.take(80) }, Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = "Search for a city" }, textStyle = body, singleLine = true, cursorBrush = SolidColor(inks.light),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); attempt++ }),
-                    decorationBox = { field ->
+                    decorationBox = { words ->
                         Row(Modifier.heightIn(min = 50.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Line(Sign.SEARCH, inks.light, Modifier.padding(end = 13.dp))
-                            Box(Modifier.weight(1f)) { if (typed.isEmpty()) BasicText("Search", style = body); field() }
+                            Box(Modifier.weight(1f)) { if (typed.isEmpty()) BasicText("Search", style = body); words() }
                             if (typed.isNotEmpty()) Box(Modifier.size(48.dp).clickable(onClickLabel = "Clear", role = Role.Button) { typed = "" }.semantics { contentDescription = "Clear" }, Alignment.Center) { Line(Sign.CROSS, inks.soft) }
                         }
                     })
@@ -143,10 +147,10 @@ fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Floa
                     val f = found
                     if (editing || f == Found.Idle) items(model.places, key = { it.id }) { p ->
                         val up = lifted == p.id
-                        CityRow(model, p, inks, editing, up, if (up) Modifier.zIndex(1f).graphicsLayer {
+                        CityRow(model, p, inks, editing, up, onEdit != null, if (up) Modifier.zIndex(1f).graphicsLayer {
                             val own = row(p.id) ?: return@graphicsLayer; val area = list.layoutInfo
                             translationY = top.coerceIn(area.viewportStartOffset.toFloat(), maxOf(area.viewportStartOffset, area.viewportEndOffset - own.size).toFloat()) - own.offset
-                        } else Modifier.animateItem(), Modifier.pointerInput(p.id) {
+                        } else Modifier.animateItem(), if (onEdit == null) Modifier else Modifier.pointerInput(p.id) {
                             detectDragGesturesAfterLongPress({ focus.clearFocus(); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); lift(p); onEdit(true) }, ::drop, ::drop) { e, d -> e.consume(); pull(d.y) }
                         }, Modifier.pointerInput(p.id) { detectDragGestures({ lift(p) }, ::drop, ::drop) { e, d -> e.consume(); pull(d.y) } }, { model.remove(p) }) { if (!editing) { focus.clearFocus(); onOpen(p) } }
                     }
@@ -164,7 +168,7 @@ fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Floa
                     }
                 }
                 if (model.places.isNotEmpty() || found != Found.Idle) Rule(inks)
-                Near(model, inks, body) { focus.clearFocus(); onEdit(false); onNear() }
+                Near(model, inks, body) { focus.clearFocus(); onEdit?.invoke(false); onNear() }
             }
             // A faint edge that travels with the opening.
             Box(Modifier.matchParentSize().drawBehind {
@@ -198,7 +202,7 @@ private fun Near(model: WeatherModel, inks: Inks4, style: TextStyle, onClick: ()
 
 /** One saved city. While editing it is a box with a handle and, on its corner, a cross. */
 @Composable
-private fun CityRow(model: WeatherModel, p: Place, inks: Inks4, editing: Boolean, up: Boolean, place: Modifier, hold: Modifier, grip: Modifier, onRemove: () -> Unit, onOpen: () -> Unit) {
+private fun CityRow(model: WeatherModel, p: Place, inks: Inks4, editing: Boolean, up: Boolean, editable: Boolean, place: Modifier, hold: Modifier, grip: Modifier, onRemove: () -> Unit, onOpen: () -> Unit) {
     val units = model.units; val clock24 = units.clock24
     val forecast = model.forecast(p); val today = forecast?.today(model.now); val scene = remember(p, forecast, today, units.fahrenheit) { sceneOf(p, forecast, model.now, fahrenheit = units.fahrenheit) }
     val time = forecast?.local(model.now); val hour = time?.hour ?: 0; val exact = time?.let { it.hour + it.minute / 60.0 } ?: 0.0
@@ -216,7 +220,7 @@ private fun CityRow(model: WeatherModel, p: Place, inks: Inks4, editing: Boolean
             .clickable(touch, null, enabled = !editing, role = Role.Button, onClick = onOpen).then(hold)
             .clearAndSetSemantics {
                 contentDescription = spoken; role = Role.Button; onClick("Open") { onOpen(); true }
-                customActions = listOf(CustomAccessibilityAction("Remove") { onRemove(); true }, CustomAccessibilityAction("Move up") { model.move(p, -1); true }, CustomAccessibilityAction("Move down") { model.move(p, 1); true }).filterIndexed { i, _ -> i == 0 || (if (i == 1) at > 0 else at < model.places.lastIndex) }
+                if (editable) customActions = listOf(CustomAccessibilityAction("Remove") { onRemove(); true }, CustomAccessibilityAction("Move up") { model.move(p, -1); true }, CustomAccessibilityAction("Move down") { model.move(p, 1); true }).filterIndexed { i, _ -> i == 0 || (if (i == 1) at > 0 else at < model.places.lastIndex) }
             }.heightIn(min = 50.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box((if (editing) grip else Modifier).size(44.dp, 50.dp), Alignment.Center) { if (editing) Line(Sign.GRIP, inks.light, width = 22.dp) else if (here) Line(Sign.TICK, inks.light) }
             BasicText(p.name, Modifier.weight(1f).padding(end = 8.dp), TextStyle(inks.light, 17.sp, fontFamily = Sans), maxLines = 1, overflow = TextOverflow.Ellipsis)

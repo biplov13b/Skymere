@@ -25,9 +25,8 @@ class Overlay(private val l: SceneLayout, private val out: ByteArray) {
 
     /** The picture is shown [lift] rows further up, [rise] of the way to the open week. What must stay put on the screen is drawn that much lower. */
     fun draw(m: SceneMotion, lift: Int = 0, rise: Float = 0f) {
-        if (l.card) return
-        if (m.place.train) train(m)
-        if (m.place.known) { if (m.veil < .6f) temperature(m.temperature, m.veil / .6, l.digitsY + lift); if (rise < .4f) strip(m, l.barBase + lift - round((l.h - l.strip) * rise.toDouble()), rise * 2.5) }
+        if (m.place.train && !l.card) train(m)
+        if (m.place.known) { if (m.veil < .6f) temperature(m.temperature, m.veil / .6, l.digitsY + lift); if (rise < .4f && !l.card) strip(m, l.barBase + lift - round((l.h - l.strip) * rise.toDouble()), rise * 2.5) }
     }
 
     /** The bars stand on row [base], and [gone] of them has dissolved. */

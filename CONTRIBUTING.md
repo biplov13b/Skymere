@@ -46,6 +46,7 @@ Everything is under `app/src/main/`. Kotlin files are in `java/com/biplov/skymer
 | `gl/` | Drawing with OpenGL ES 3.0 |
 | `data/` | Places, forecast, air quality, moon, requests and saved files |
 | `ui/` | Screens in Jetpack Compose |
+| `widget/` | The home screen widgets and the page that asks for their city |
 | `update/` | The check for new versions on GitHub, the download and its safety checks |
 | `res/raw/` | Shaders |
 

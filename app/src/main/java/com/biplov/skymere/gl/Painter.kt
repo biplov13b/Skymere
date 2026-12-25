@@ -10,16 +10,22 @@ import android.os.HandlerThread
 import android.util.Log
 import com.biplov.skymere.scene.SceneLayout
 import com.biplov.skymere.scene.SceneMotion
-import com.biplov.skymere.scene.ScenePlace
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/** Makes the small picture of a scene, [width] pixels wide with one pixel per cell, or null when that is not possible. */
-interface Painter { suspend fun paint(place: ScenePlace, hour: Double, width: Int): Bitmap?; fun close() }
+/** A painted scene, one pixel for each cell. Its first [lift] rows lie above the window. */
+class Print(val bitmap: Bitmap, val lift: Int)
 
-/** Paints still pictures of scenes off screen, with the same shaders as the big one, on a thread of its own. */
-class CardPainter(context: Context) : Painter {
-    private val thread = HandlerThread("cards", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+/** Paints scenes off screen, for the small phones of the welcome and for the widgets. */
+interface Painter {
+    /** Moves [m] on by [seconds] and paints it, over [into] when that has the right size. Null when this phone cannot. */
+    suspend fun paint(l: SceneLayout, m: SceneMotion, seconds: Double = 0.0, into: Bitmap? = null): Print?
+    fun close()
+}
+
+/** Uses the same shaders as the big scene, on a thread of its own. */
+class GlPainter(context: Context) : Painter {
+    private val thread = HandlerThread("painter", android.os.Process.THREAD_PRIORITY_DEFAULT).apply { start() }
     private val handler = Handler(thread.looper)
     private val shaders = Shaders.load(context)
     private var display = EGL14.EGL_NO_DISPLAY
@@ -27,13 +33,13 @@ class CardPainter(context: Context) : Painter {
     private var context3d = EGL14.EGL_NO_CONTEXT
     private var gl: SceneGl? = null
 
-    override suspend fun paint(place: ScenePlace, hour: Double, width: Int): Bitmap? = suspendCancellableCoroutine { done ->
+    override suspend fun paint(l: SceneLayout, m: SceneMotion, seconds: Double, into: Bitmap?): Print? = suspendCancellableCoroutine { done ->
         val posted = handler.post {
-            val bitmap = if (!done.isActive) null else try {
-                val l = SceneLayout.card(width); val m = SceneMotion(place, hour).apply { still = true; step(0.0) }
-                open()?.let { g -> Bitmap.createBitmap(l.w, l.h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(g.picture(l, m)) } }
-            } catch (e: RuntimeException) { Log.e("Skymere", "Could not paint a card", e); null }
-            if (done.isActive) done.resume(bitmap)
+            val print = if (!done.isActive) null else try {
+                var left = seconds; do { m.step(left); left -= .06 } while (left > 0) // a step takes at most .06
+                open()?.let { g -> val b = into?.takeIf { it.width == l.w && it.height == l.h } ?: Bitmap.createBitmap(l.w, l.h, Bitmap.Config.ARGB_8888); b.copyPixelsFromBuffer(g.picture(l, m)); Print(b, g.lift) }
+            } catch (e: RuntimeException) { Log.e("Skymere", "Could not paint a small scene", e); null }
+            if (done.isActive) done.resume(print)
         }
         if (!posted && done.isActive) done.resume(null)
     }
@@ -46,7 +52,7 @@ class CardPainter(context: Context) : Painter {
             EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE), 0, found, 0, 1, IntArray(1), 0)
         context3d = EGL14.eglCreateContext(display, found[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
         surface = EGL14.eglCreatePbufferSurface(display, found[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
-        if (!EGL14.eglMakeCurrent(display, surface, surface, context3d)) { Log.e("Skymere", "No card surface: " + EGL14.eglGetError()); return null }
+        if (!EGL14.eglMakeCurrent(display, surface, surface, context3d)) { Log.e("Skymere", "No surface to paint on: " + EGL14.eglGetError()); return null }
         return SceneGl(shaders).also { gl = it }
     }
 

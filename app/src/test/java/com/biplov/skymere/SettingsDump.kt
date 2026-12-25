@@ -1,38 +1,23 @@
 package com.biplov.skymere
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalInspectionMode
 import com.biplov.skymere.data.*
 import com.biplov.skymere.scene.*
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.unit.dp
-import com.biplov.skymere.ui.App
 import com.biplov.skymere.update.*
-import com.biplov.skymere.ui.SceneScreen
-import com.biplov.skymere.ui.hourNow
 import org.junit.Assert.*
-import org.junit.After
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
-import java.time.Duration
 
 /** The gear, the settings, About and an update. */
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +46,16 @@ class SettingsDump : ScreenTest() {
         ui.onNodeWithText("Skymere 1.1 is here").assertExists(); ui.onNodeWithText("• Splash screen\n• A widget", substring = true).assertExists(); save("update", a); tap(ui.onNodeWithText("Download")); assertTrue(u.state is Updates.State.Ready); save("update-ready", a)
         close(); shown = null; val v = updates { Web.Answer(200, found) }; app(model(1), open = false, updates = v); settle(); v.daily(); settle(); tap(gear); tap(ui.onNodeWithText("Skip this version")); ui.onAllNodesWithText("Skymere 1.1 is here").assertCountEquals(0); assertFalse(v.news)
     }
+    /** The switch turns every page grey, and only the switch. */
+    @Test fun blackAndWhiteLeavesNoColour() {
+        val u = updates { Web.Answer(200, found) }; val m = model(3); val a = app(m, open = false, updates = u); settle(); u.daily(); settle()
+        fun coloured(name: String): Int { save(name, a, true); val b = android.graphics.BitmapFactory.decodeFile("build/screens/$name.png"); val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
+            return p.count { c -> val r = c shr 16 and 255; val g = c shr 8 and 255; val x = c and 255; c ushr 24 == 255 && maxOf(r, g, x) - minOf(r, g, x) > 3 } }
+        tap(gear); assertTrue(coloured("grey-before") > 1000); ui.onNodeWithText("Black and white").performScrollTo(); tap(ui.onNodeWithText("Black and white")); assertTrue(m.settings.grey); settle(); assertEquals(0, coloured("grey-settings"))
+        ui.onNodeWithText("Support development", substring = true).performScrollTo(); settle(); assertEquals(0, coloured("grey-about")); a.onBackPressedDispatcher.onBackPressed(); settle(); assertEquals(0, coloured("grey-scene"))
+        tap(ui.onNode(hasClickLabel("Choose a city"))); assertEquals(0, coloured("grey-menu")); a.onBackPressedDispatcher.onBackPressed(); settle(); ui.onRoot().performTouchInput { swipeUp() }; settle(); assertEquals(0, coloured("grey-week"))
+        tap(gear); tap(ui.onNodeWithText("Black and white")); assertFalse(m.settings.grey); settle(); assertTrue(coloured("grey-after") > 1000)
+    }
     @Test fun nothingBehindTheSettingsAnswersToTouch() { val m = model(3); app(m, open = false); settle(); tap(gear); ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, bottom - 8)) }; settle(); isOpen(true); ui.onAllNodes(hasClickLabel("Choose a city")).assertCountEquals(0) }
     @Test fun theGearRestsWhileTheMenuIsOpen() { app(model(2)); settle(); ui.onAllNodes(hasClickLabel("Open the settings")).assertCountEquals(0) }
     /** The page takes its colours from the scene, so it is looked at in several lights. */
@@ -68,7 +63,7 @@ class SettingsDump : ScreenTest() {
         val m = model(1); val u = updates { Web.Answer(200, found) }; u.daily(); settle()
         for ((n, sky, hour) in listOf(Triple("dawn", Sky.CLEAR, 7.0), Triple("dusk", Sky.CLEAR, 19.0), Triple("night", Sky.CLEAR, 1.0), Triple("rain", Sky.RAIN, 12.0), Triple("snow", Sky.SNOW, 12.0), Triple("cloud", Sky.CLOUDY, 12.0))) {
             RuntimeEnvironment.setQualifiers(PHONE); val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); shown = c; val inks = com.biplov.skymere.ui.Inks4(Day(List(25) { Hour(20, sky) }).palette(hour))
-            c.get().setContent { com.biplov.skymere.ui.SettingsPage(m, u, inks, true, { 1f }) {} }; settle(); save("light-$n", c.get())
+            c.get().setContent { com.biplov.skymere.ui.SettingsPage(m, u, inks, true, { 1f }, {}) {} }; settle(); save("light-$n", c.get())
             ui.onNodeWithText("Licenses and privacy", substring = true).performScrollTo(); settle(); save("light-$n-about", c.get()); close(); shown = null
         }
     }

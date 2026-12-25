@@ -1,10 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Skymere</string>
+    <string name="widget_large">Weather and hours</string>
+    <string name="widget_large_about">A city\'s day, hour by hour</string>
+    <string name="widget_small">Weather now</string>
+    <string name="widget_small_about">A city as it is right now</string>
+    <string name="widget_previous">Previous hour</string>
+    <string name="widget_next">Next hour</string>
+    <string name="widget_refresh">Refresh the weather</string>
     <color name="night">#08142A</color>
+    <color name="night_grey">#131313</color>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:windowSplashScreenBackground">@color/night</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+    <!-- The launch screen while black and white is on. -->
+    <style name="GreyLaunch" parent="AppTheme">
+        <item name="android:windowBackground">@color/night_grey</item>
+        <item name="android:windowSplashScreenBackground">@color/night_grey</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_grey</item>
+    </style>
+    <!-- A round button 48dp across, with a smaller circle to be seen. -->
+    <style name="WidgetButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:background">@drawable/widget_button</item>
     </style>
 </resources>

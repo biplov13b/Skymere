@@ -1,7 +1,11 @@
 package com.biplov.skymere.ui
 
+import java.util.Locale
+import androidx.compose.ui.Alignment
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -64,7 +68,7 @@ import kotlin.math.roundToInt
 internal val Sans = FontFamily(listOf(400, 500).map { Font(R.font.instrument_sans, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 
 fun hourName(h: Int, clock24: Boolean): String = when {
-    clock24 -> "%02d:00".format(java.util.Locale.ROOT, h % 24)
+    clock24 -> "%02d:00".format(Locale.ROOT, h % 24)
     h % 24 == 0 -> "Midnight"
     h == 12 -> "Noon"
     h < 12 -> "$h am"
@@ -72,10 +76,10 @@ fun hourName(h: Int, clock24: Boolean): String = when {
 }
 
 /** Label colours as 0xFFRRGGBB: light, the softer one for the axis, and the sky behind the name. */
-private data class LabelInks(val light: Int, val soft: Int, val dark: Int, val sky: Int) {
+internal data class LabelInks(val light: Int, val soft: Int, val dark: Int, val sky: Int) {
     companion object {
         fun of(m: SceneMotion): LabelInks {
-            val p = m.day.palette(m.hour.coerceIn(0.0, 24.0)); val sky = if (p.tone(T.TOP) < .5) 0 else 1; val no = m.negative
+            val p = m.palette(); val sky = if (p.tone(T.TOP) < .5) 0 else 1; val no = m.negative
             fun ink(i: Int) = p.ink(if (no) 3 - i else i) or (0xFF shl 24)
             return LabelInks(ink(3), ink(2), ink(0), ink(sky))
         }
@@ -102,14 +106,15 @@ class Week(val days: List<Ahead>, val chosen: Int, val lift: Lift, val ready: Bo
 /** How far the pill around the name reaches past it while the menu is open. */
 internal val PILL_X = 17.dp
 internal val PILL_Y = 8.dp
-private val NameStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, fontFamily = Sans, lineHeight = 27.sp)
+internal val NameStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, fontFamily = Sans, lineHeight = 27.sp)
 
 /**
  * The full-screen scene of one place with its labels. Without weather it shows the bare landscape and says why.
  * [veil] is how far the city menu has opened over it, [covered] that nothing of it is to be seen, [news] that there is a newer app, and [onName] says where the name is, which the menu hangs from.
+ * [bare] leaves only the picture, for the welcome, [onLayout] hands out where things are in it, and [onPainted] tells of the first picture.
  */
 @Composable
-fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: SceneMotion, open: Boolean, veil: () -> Float = { 0f }, week: Week? = null, covered: Boolean = false, news: Boolean = false, onSettings: () -> Unit = {}, onName: (Rect) -> Unit = {}, onPlaces: () -> Unit) {
+fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: SceneMotion, open: Boolean, veil: () -> Float = { 0f }, week: Week? = null, covered: Boolean = false, news: Boolean = false, onSettings: () -> Unit = {}, onName: (Rect) -> Unit = {}, bare: Boolean = false, onLayout: (SceneLayout) -> Unit = {}, onPainted: () -> Unit = {}, onPlaces: () -> Unit) {
     val view = LocalView.current; val context = LocalContext.current; val density = LocalDensity.current; val direction = LocalLayoutDirection.current
     val units = model.units; val clock24 = units.clock24; val hidden by rememberUpdatedState(covered)
     // Copies of the moving values for the labels, refreshed once a frame.
@@ -118,18 +123,18 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
     var tones by remember { mutableStateOf(tonesOf(motion)) }
     val exact = remember { mutableFloatStateOf(motion.hour.toFloat()) }
     val preview = LocalInspectionMode.current // no graphics chip there, only the labels
-    val scene = remember { if (preview) null else SceneView(context, motion) }
+    val scene = remember { if (preview) null else SceneView(context, motion, onPainted) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         if (preview) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             motion.still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             scene?.setActive(!hidden)
-            // When another day takes over, the colours of the words change over together with the picture.
-            var day = motion.day; var since = 0L; var was = inks; var wasTones = tones
+            // When another day or black and white takes over, the colours of the words change over together with the picture.
+            var day = motion.day; var grey = motion.grey; var since = 0L; var was = inks; var wasTones = tones
             try { while (true) withFrameNanos { now ->
                 exact.floatValue = motion.hour.toFloat(); hour = motion.nearestHour
-                if (motion.day !== day) { day = motion.day; since = now; was = inks; wasTones = tones }
+                if (motion.day !== day || motion.grey != grey) { day = motion.day; grey = motion.grey; since = now; was = inks; wasTones = tones }
                 val k = if (motion.still) 1f else ((now - since) / TURN_NS).coerceAtMost(1f); val a = LabelInks.of(motion); val b = tonesOf(motion)
                 inks = if (k < 1) a.after(was, k) else a; tones = if (k < 1) b.after(wasTones, k) else b
             } }
@@ -137,7 +142,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         }
     }
     LaunchedEffect(covered) { if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) scene?.setActive(!covered) } // under the settings the picture rests
-    if (preview) LaunchedEffect(shown) { withFrameNanos { inks = LabelInks.of(motion); tones = tonesOf(motion) } }
+    if (preview) LaunchedEffect(shown, LocalGrey.current) { withFrameNanos { inks = LabelInks.of(motion); tones = tonesOf(motion) } }
     DisposableEffect(Unit) { onDispose { scene?.close() } }
     LaunchedEffect(scene) { snapshotFlow(veil).collect { motion.veil = it } }
 
@@ -157,8 +162,10 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         val nameWidth = remember(place, density.density, density.fontScale) { measurer.measure(place.name, NameStyle, maxLines = 1).size.width + with(density) { ARROW.roundToPx() } }
         val tempRoom = remember(shown, week?.days) { maxOf(Digits.room(shown.day), week?.days?.maxOfOrNull { Digits.room(it.day) } ?: 0) } // the same all week, so choosing a day never shifts the layout
         val l = remember(constraints, insets, nameWidth, tempRoom, density.density) { SceneLayout.of(constraints.maxWidth, constraints.maxHeight, density.density, insets, nameWidth, tempRoom) }
-        SideEffect { scene?.sceneLayout = l; current = l; lift?.travel = ((l.h - l.strip) * l.cell).toFloat(); lift?.flick = with(density) { 380.dp.toPx() } }
+        SideEffect { scene?.sceneLayout = l; if (current != l) onLayout(l); current = l; lift?.travel = ((l.h - l.strip) * l.cell).toFloat(); lift?.flick = with(density) { 380.dp.toPx() } }
         if (scene != null) AndroidView({ scene }, Modifier.fillMaxSize())
+        val back = remember { Animatable(if (bare) 0f else 1f) }; LaunchedEffect(bare) { if (bare) back.snapTo(0f) else back.animateTo(1f, tween(300)) } // after the welcome the words fade in
+        if (bare) return@BoxWithConstraints
 
         val light = Color(inks.light); val soft = Color(inks.soft); val forecast = model.forecast(place)
         val said = if (shown.known) shown.day.label(hour.toDouble(), clock24).let { if (chosen > 0) "${week!!.days[chosen].name}, ${it.replaceFirstChar(Char::lowercase)}" else it } else if (model.loading(place)) (if (place.id < 0 && model.current == null) "Finding where you are" else "Getting the weather") else model.trouble(place)?.says ?: if (model.current == null) "Tap to choose a city" else "No recent weather"
@@ -169,13 +176,13 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         val inPill by remember { derivedStateOf { veil() > .15f } }
         fun cells(x: Int, y: Int) = IntOffset(x * l.cell, y * l.cell)
 
-        Column(Modifier.offset { cells(l.nameX, l.nameY) }
+        Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { alpha = back.value }
             .clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (open) "Close the city list" else "Choose a city", role = Role.Button, onClick = onPlaces)) {
             Row(Modifier.onGloballyPositioned { onName(it.boundsInRoot()) }.drawBehind { // the name stays sharp in a pill of the menu's colour
                 val k = (veil() * 2).coerceAtMost(1f); if (k == 0f) return@drawBehind
                 val at = Offset(-PILL_X.toPx(), -PILL_Y.toPx()); val area = Size(size.width + (PILL_X + 11.dp).toPx(), size.height + 2 * PILL_Y.toPx()); val round = CornerRadius(18.dp.toPx())
                 drawRoundRect(Color(inks.dark), at, area, round, alpha = k); drawRoundRect(light, at, area, round, Stroke(1.dp.toPx()), alpha = .14f * k)
-            }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            }, verticalAlignment = Alignment.CenterVertically) {
                 BasicText(place.name, Modifier.widthIn(max = with(density) { (l.nameRoom * l.cell).toDp() } - ARROW), NameStyle.copy(color = light, shadow = if (inPill) null else edge), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Line(Sign.DOWN, light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * veil() })
             }
@@ -183,16 +190,17 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
             Column(Modifier.graphicsLayer { alpha = 1 - (veil() * 2.5f).coerceAtMost(1f) }.then(if (open) Modifier.clearAndSetSemantics {} else Modifier)) {
                 BasicText(said, Modifier.padding(top = 3.dp, end = 24.dp).semantics { if (!shown.known) liveRegion = LiveRegionMode.Polite }, small, maxLines = if (shown.known) 1 else 2)
                 if (age != null) BasicText(age, Modifier.padding(top = 2.dp), small.copy(fontSize = 14.sp), maxLines = 1)
-                if (!shown.known && !model.loading(place)) Press("Try again", remember(inks) { Inks4(motion.day.palette(motion.hour.coerceIn(0.0, 24.0))) }, Modifier.padding(top = 12.dp)) { model.refresh(place, asked = true) }
+                if (!shown.known && !model.loading(place)) Press("Try again", remember(inks) { Inks4(motion.palette()) }, Modifier.padding(top = 12.dp)) { model.refresh(place, asked = true) }
                 Spacer(Modifier.height(12.dp))
             }
         }
         // The gear has the free corner under the degree sign, which is there whatever the temperature.
         Box(Modifier.offset { IntOffset(((l.digitsRight - Digits.RING * l.digitScale / 2) * l.cell - 24.dp.toPx()).roundToInt(), (l.digitsBottom * l.cell - (24 + 11).dp.toPx()).roundToInt()) }.size(48.dp)
-            .graphicsLayer { alpha = 1 - (veil() * 2.5f).coerceAtMost(1f) }.then(if (open) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the settings", role = Role.Button, onClick = onSettings)
-            .semantics { contentDescription = if (news) "Settings. A new version is available." else "Settings" }), androidx.compose.ui.Alignment.Center) {
+            .graphicsLayer { alpha = back.value * (1 - (veil() * 2.5f).coerceAtMost(1f)) }.then(if (open) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the settings", role = Role.Button, onClick = onSettings)
+            .semantics { contentDescription = if (news) "Settings. A new version is available." else "Settings" }), Alignment.Center) {
             Line(Sign.GEAR, Color(inks.sky).copy(alpha = .55f), width = 22.dp, pen = 5f); Line(Sign.GEAR, light, width = 22.dp)
-            if (news) Canvas(Modifier.size(22.dp)) { val at = Offset(size.width - 1.dp.toPx(), 1.dp.toPx()); drawCircle(Color(inks.sky), 6.dp.toPx(), at); drawCircle(NEWS, 4.dp.toPx(), at) }
+            val warm = if (LocalGrey.current) light else NEWS
+            if (news) Canvas(Modifier.size(22.dp)) { val at = Offset(size.width - 1.dp.toPx(), 1.dp.toPx()); drawCircle(Color(inks.sky), 6.dp.toPx(), at); drawCircle(warm, 4.dp.toPx(), at) }
         }
         if (!shown.known) return@BoxWithConstraints
         // The labels go out of focus together with the picture under them, and leave with the bars when the week comes up.
@@ -212,7 +220,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
 
         // Sideways anywhere on the picture moves the day. Up and down brings the week.
         val strip = with(density) { ((l.h - l.bank + 4) * l.cell).toDp() }
-        Box(Modifier.align(androidx.compose.ui.Alignment.BottomStart).fillMaxWidth().height(strip)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(strip)
             .systemGestureExclusion()
             .semantics {
                 if (lift?.open == true) return@semantics
@@ -224,7 +232,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         if (week == null || lift == null || week.days.isEmpty()) return@BoxWithConstraints
         // The gestures of the whole scene answer for the arrow too, so that a swipe can start on it.
         Box(Modifier.offset { IntOffset((l.w * l.cell - 48.dp.roundToPx()) / 2, l.barBase * l.cell + ((if (l.wide) ARROW_TOP_WIDE else ARROW_TOP) - 12.dp).roundToPx()) }.size(48.dp).graphicsLayer { leave(); soften() }
-            .semantics { if (!lift.open) { contentDescription = "Next ${week.days.size} days"; role = Role.Button; onClick("Show") { lift.show(true); true } } }, androidx.compose.ui.Alignment.Center) { Line(Sign.DOWN, light, width = 24.dp) }
+            .semantics { if (!lift.open) { contentDescription = "Next ${week.days.size} days"; role = Role.Button; onClick("Show") { lift.show(true); true } } }, Alignment.Center) { Line(Sign.DOWN, light, width = 24.dp) }
 
         if (!week.ready && !lift.there) return@BoxWithConstraints
         // Under the edge of the screen the page is not kept up to date: nobody sees it, and the drag needs the time.
@@ -239,7 +247,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
             }, week.choose)
     }
 }
-private fun tonesOf(m: SceneMotion) = Tones.of(m.day.palette(m.hour.coerceIn(0.0, 24.0)))
+private fun tonesOf(m: SceneMotion) = Tones.of(m.palette())
 
 /**
  * Drags the day sideways and the week up. On the bars the marker comes to the finger at once; elsewhere the finger must first move.

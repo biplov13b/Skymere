@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -30,41 +33,62 @@ import com.biplov.skymere.WeatherModel
 import com.biplov.skymere.data.Place.Companion.NOWHERE
 import com.biplov.skymere.data.sceneOf
 import com.biplov.skymere.scene.Palette
+import com.biplov.skymere.scene.Sample
+import com.biplov.skymere.scene.SceneLayout
 import com.biplov.skymere.scene.SceneMotion
 import com.biplov.skymere.update.Updates
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 
 /** The scene's four inks at one moment, for the plain screens around it. */
-class Inks4(p: Palette) { val dark = ink(p, 0); val mid = ink(p, 1); val soft = ink(p, 2); val light = ink(p, 3); private fun ink(p: Palette, i: Int) = Color(p.ink(i) or (0xFF shl 24)) }
+class Inks4(val dark: Color, val mid: Color, val soft: Color, val light: Color) {
+    constructor(p: Palette) : this(ink(p, 0), ink(p, 1), ink(p, 2), ink(p, 3))
+    fun to(b: Inks4, k: Float) = if (k <= 0f) this else if (k >= 1f) b else Inks4(lerp(dark, b.dark, k), lerp(mid, b.mid, k), lerp(soft, b.soft, k), lerp(light, b.light, k))
+    private companion object { fun ink(p: Palette, i: Int) = Color(p.ink(i) or (0xFF shl 24)) }
+}
+/** The scene's inks as they are now, for a page over it. They stay, except that black and white fades in and out. */
+@Composable
+internal fun inksOf(motion: SceneMotion, grey: Boolean): Inks4 {
+    val own = remember { Inks4(motion.palette(false)) }; val greys = remember { Inks4(motion.palette(true)) }; val k by animateFloatAsState(if (grey) 1f else 0f, tween(320), label = "grey")
+    return remember(k) { own.to(greys, k) }
+}
 
 /** The hour it is now at the place shown, or on the phone when that is not known. */
 fun hourNow(model: WeatherModel): Double = (model.current?.let(model::forecast)?.local(model.now)?.hour ?: LocalTime.now().hour).toDouble()
 
-/** The scene, with the city list dropping down over it when asked for. */
+/** The welcome page: not there, for someone new, or seen again from the settings. */
+private enum class Guide { NONE, FIRST, AGAIN }
+
+/** The scene, with the city list dropping down over it when asked for. [launch] is there when Android's launch screen has to be taken over. */
 @Composable
-fun App(model: WeatherModel, updates: Updates? = null) {
+fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) = CompositionLocalProvider(LocalGrey provides model.settings.grey) {
+    val grey = model.settings.grey
+    var guide by rememberSaveable { mutableStateOf(if (model.greeting) Guide.FIRST else Guide.NONE) }; var leaving by rememberSaveable { mutableStateOf(false) }; val lake = guide != Guide.NONE && !leaving
+    val new = remember { guide == Guide.FIRST }; var curtain by remember { mutableStateOf(launch != null) }; var painted by remember { mutableStateOf(false) }
     val place = model.current ?: NOWHERE; val forecast = model.forecast(place); val today = forecast?.today(model.now)
     val hot = model.units.fahrenheit
     val days = remember(forecast, today, hot) { forecast?.let { Ahead.of(it, model.now, hot) } ?: emptyList() }
     // Another day stays chosen only until a city is opened, the app has been away for long, or that day is over.
     var choice by rememberSaveable(stateSaver = listSaver({ it?.toList() ?: emptyList() }, { if (it.isEmpty()) null else it[0] to it[1] })) { mutableStateOf<Pair<Long, Long>?>(null) }
     val chosen = choice?.takeIf { it.first == model.visit.toLong() }?.let { c -> days.indexOfFirst { it.date.toEpochDay() == c.second } }?.coerceAtLeast(0) ?: 0
-    val shown = remember(place, forecast, today, chosen, hot) { sceneOf(place, forecast, model.now, days.getOrNull(chosen)?.at, hot) }
-    val motion = remember { SceneMotion(shown, hourNow(model)) }
-    val last = remember { intArrayOf(model.visit) }; val had = remember { booleanArrayOf(shown.known) }
+    val shown = remember(place, forecast, today, chosen, hot, lake) { if (lake) Sample.greeting else sceneOf(place, forecast, model.now, days.getOrNull(chosen)?.at, hot) }
+    val motion = remember { SceneMotion(shown, if (lake) DAWN else hourNow(model)) }; SideEffect { motion.grey = grey }
+    val last = remember { intArrayOf(model.visit) }; val had = remember { booleanArrayOf(shown.known) }; val dreamt = remember { booleanArrayOf(lake) }
     val lift = rememberLift(motion); val stood = remember { longArrayOf(place.id) }
     LaunchedEffect(shown.known) { if (!shown.known) lift.show(false) }
     LaunchedEffect(shown, model.visit) { // open on the present hour, but never move the day under someone who is only getting fresher weather
-        if (last[0] != model.visit || !had[0] && shown.known) motion.show(shown, hourNow(model)) else motion.update(shown)
+        motion.pace = if (lake) LAKE_PACE else 0.0
+        if (lake != dreamt[0]) motion.show(shown, if (lake) DAWN else hourNow(model)) else if (last[0] != model.visit || !had[0] && shown.known) motion.show(shown, hourNow(model)) else motion.update(shown)
         if (last[0] != model.visit && stood[0] == place.id) lift.show(false) // back after a long break; another city keeps the week open
-        stood[0] = place.id; last[0] = model.visit; had[0] = shown.known
+        stood[0] = place.id; last[0] = model.visit; had[0] = shown.known; dreamt[0] = lake
     }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { delay(20_000); model.tick() } } }
 
     var open by rememberSaveable { mutableStateOf(false) }; var editing by rememberSaveable { mutableStateOf(false) }; val context = LocalContext.current
-    fun close() { open = false; editing = false }
+    /** Search was chosen on the welcome page. Someone who then picks nothing still gets a city. */
+    var seek by rememberSaveable { mutableStateOf(false) }
+    fun close() { open = false; editing = false; if (seek) { seek = false; if (model.current == null) model.find() } }
     BackHandler(open) { if (editing) editing = false else close() }
     // The settings lie over everything and slide in from below.
     var setup by rememberSaveable { mutableStateOf(false) }; val page = remember { Animatable(if (setup) 1f else 0f) }; val covered by remember { derivedStateOf { page.value == 1f } }; val paged by remember { derivedStateOf { page.value > 0f } }
@@ -73,6 +97,8 @@ fun App(model: WeatherModel, updates: Updates? = null) {
     BackHandler(!open && (lift.open || chosen > 0)) { if (lift.open) lift.show(false) else { choose(0); motion.glideTo(hourNow(model)) } }
     // Asked only here, when the user wants it. Whatever the answer, a city is found: a refusal just means a rougher guess.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.find() }
+    fun leave() { leaving = true; model.welcomed() }
+    val askFirst = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { leave(); if (it) model.find() else seek = true } // a refusal goes on with the search
     val visit = remember { intArrayOf(model.visit) }
     LaunchedEffect(model.visit) { if (visit[0] != model.visit && !editing) close(); visit[0] = model.visit }
     // One number moves everything: the menu drops from the name, the arrow turns and the scene goes out of focus. It can turn back halfway.
@@ -82,24 +108,29 @@ fun App(model: WeatherModel, updates: Updates? = null) {
     var name by remember { mutableStateOf(Rect.Zero) }
     // The first menu after a start is slow to build. So it is built twice out of sight, plain and in editing, once the scene has settled.
     var rehearsal by remember { mutableIntStateOf(0) }; var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(1200); while (motion.busy) delay(200); for (step in 1..2) { rehearsal = step; delay(100) }; rehearsal = 0; delay(100); ready = true }
+    LaunchedEffect(Unit) { if (!new) delay(1200); while (curtain || motion.busy) delay(100); for (step in 1..2) { rehearsal = step; delay(100) }; rehearsal = 0; delay(100); ready = true }
     // What the settings cover is out of reach for screen readers too.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (setup) Modifier.clearAndSetSemantics {} else Modifier)) {
-        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, covered, updates?.news == true, { setup = true }, { name = it }) { if (open) close() else open = true }
+        var sceneLayout by remember { mutableStateOf<SceneLayout?>(null) }
+        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, covered, updates?.news == true, { setup = true }, { name = it }, guide != Guide.NONE, { sceneLayout = it }, { painted = true }) { if (open) close() else open = true }
+        if (guide != Guide.NONE) Welcome(sceneLayout, motion, !leaving, curtain, guide == Guide.AGAIN,
+            { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) { leave(); model.find() } else askFirst.launch(ACCESS_COARSE_LOCATION) }, { leave(); seek = true },
+            { val first = guide == Guide.FIRST; leave(); if (first) model.find() }) { guide = Guide.NONE; leaving = false; if (seek) open = true }
         if (open) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } }.clearAndSetSemantics {})
         if (rehearsal > 0 && !open && !there) Box(Modifier.offset(maxWidth * 2).fillMaxSize()) {
-            CityMenu(model, remember { Inks4(motion.day.palette(motion.hour.coerceIn(0.0, 24.0))) }, false, { 1f }, rehearsal == 2, {}, {}) {}
+            CityMenu(model, remember { Inks4(motion.palette()) }, false, { 1f }, rehearsal == 2, {}, onNear = {}) {}
         }
         if ((open || there) && name != Rect.Zero) with(LocalDensity.current) {
-            val inks = remember { Inks4(motion.day.palette(motion.hour.coerceIn(0.0, 24.0))) }
+            val inks = remember { Inks4(motion.palette()) }
             val left = (name.left.toDp() - PILL_X).coerceAtLeast(0.dp); val below = name.bottom.toDp() + PILL_Y + 10.dp
             // The name lies under the catch-all above, so its pill gets a touch area of its own. It also turns a closing menu round.
             Box(Modifier.offset(left, (name.top.toDp() - PILL_Y).coerceAtLeast(0.dp)).size(name.width.toDp() + PILL_X + 11.dp, name.height.toDp() + PILL_Y * 2)
                 .clickable(remember { MutableInteractionSource() }, null) { if (open) close() else open = true }.clearAndSetSemantics {})
             Box(Modifier.fillMaxSize().padding(start = left, top = below, end = left, bottom = WindowInsets.safeDrawing.getBottom(this).toDp() + 12.dp)) {
-                CityMenu(model, inks, open, opened, editing, { editing = it }, { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) model.find() else ask.launch(ACCESS_COARSE_LOCATION) }) { model.open(it) }
+                CityMenu(model, inks, open, opened, editing, { editing = it }, seek = seek, onNear = { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) model.find() else ask.launch(ACCESS_COARSE_LOCATION) }) { model.open(it) }
             }
         }
     }
-    if (setup || paged) SettingsPage(model, updates, remember { Inks4(motion.day.palette(motion.hour.coerceIn(0.0, 24.0))) }, setup, { page.value }) { setup = false }
+    if (setup || paged) SettingsPage(model, updates, inksOf(motion, grey), setup, { page.value }, { setup = false; guide = Guide.AGAIN; leaving = false }) { setup = false }
+    if (curtain && launch != null) Opening(launch, new, remember { grey }, { painted }) { curtain = false }
 }

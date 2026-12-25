@@ -11,6 +11,9 @@ First public version.
 - A scene of its own for every city, shaped by real facts about the place.
 - The next 7 days, with tiles for rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
 - City menu with search, sorting, removing with Undo, and "City I'm in".
+- Two home screen widgets: a large one with buttons to look at other hours, and a small one with the weather now.
+- Black and white mode for the whole app and its widgets.
+- A welcome page that shows how the app works.
 - Settings with units, About and a check for new versions.
 - The last forecast stays on the phone for when there is no internet.
 - Phones and tablets with Android 13 or newer, upright or on their side.

@@ -1,0 +1,137 @@
+package com.biplov.skymere
+
+import android.app.Application
+import android.app.job.JobScheduler
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Bundle
+import android.util.SizeF
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ViewFlipper
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.*
+import com.biplov.skymere.data.*
+import com.biplov.skymere.data.Settings
+import com.biplov.skymere.widget.*
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import org.robolectric.Robolectric
+import androidx.activity.ComponentActivity
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.ceil
+
+/** The home screen widgets: what they show, and what their buttons do. Saves a picture of each. */
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = PHONE)
+class WidgetTest {
+    private val c: Application get() = RuntimeEnvironment.getApplication()
+    private val m get() = AppWidgetManager.getInstance(c); private val store get() = Store(File(c.filesDir, "weather")); private val book = BookPainter()
+    private var asked = ArrayList<String>(); private var fail: Trouble? = null; private var now = NOW
+
+    @Before fun start() {
+        Widgets.painterFor = { book }; Widgets.clock = { now }
+        Widgets.service = Service { u -> fail?.let { throw ServiceException(it) }; asked += u; if ("forecast" in u) read("mumbai") else throw ServiceException(Trouble.FAULT) }
+        for (k in listOf(LargeWidget::class.java, SmallWidget::class.java)) shadowOf(m).addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(c, k) })
+    }
+    @After fun end() { Widgets.forget(c, setOf(1, 2)); runBlocking { Widgets.rest() }; RuntimeEnvironment.setFontScale(1f) }
+
+    private val mumbai = FAMOUS[0].place
+    /** Puts a widget on the home screen. */
+    private fun place(id: Int, p: Place?, vararg sizes: SizeF, small: Boolean = false, forecast: String = "mumbai", age: Long = 0) {
+        shadowOf(m).addBoundWidget(id, AppWidgetProviderInfo().apply { provider = ComponentName(c, if (small) SmallWidget::class.java else LargeWidget::class.java) })
+        m.updateAppWidgetOptions(id, Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, ArrayList(sizes.toList())) })
+        if (p == null) store.widgets { it - id } else { store.widgets { it + (id to p) }; store.save(p.id, read(forecast), now - age) }
+    }
+    private fun view(id: Int): View = shadowOf(m).getViewFor(id)
+    private fun says(id: Int) = view(id).contentDescription.toString()
+    private fun picture(id: Int, size: SizeF): Bitmap {
+        val d = c.resources.displayMetrics.density; val w = ceil(size.width * d).toInt(); val h = ceil(size.height * d).toInt(); val v = view(id)
+        (v.parent as? ViewGroup)?.removeView(v); val home = FrameLayout(c).apply { addView(v, FrameLayout.LayoutParams(w, h)) }
+        home.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); home.layout(0, 0, w, h)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { home.draw(Canvas(it)) }
+    }
+    private fun save(name: String, b: Bitmap) { File("build/screens").mkdirs(); File("build/screens/widget-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun shot(name: String, p: Place?, size: SizeF, small: Boolean = false, forecast: String = "mumbai", hour: Int = 0, age: Long = 0, busy: Boolean = false, trouble: Trouble? = null) = runBlocking {
+        val id = 1; book.writing = true; now += hour * 3_600_000L; place(id, p, size, small = small, forecast = forecast, age = age)
+        Widgets.draw(c, listOf(id), quick = true, busy = busy, trouble = trouble); save(name, picture(id, size)); now -= hour * 3_600_000L
+    }
+
+    @Test fun large() {
+        shot("3x3", mumbai, SizeF(203f, 338f)); shot("3x3-side", mumbai, SizeF(411f, 183f)); shot("4x3", FAMOUS[4].place, SizeF(276f, 338f), hour = 5); shot("5x3", FAMOUS[7].place, SizeF(349f, 338f), hour = 3)
+        shot("5x5", FAMOUS[8].place, SizeF(349f, 574f), hour = 8); shot("short", mumbai, SizeF(210f, 230f)); shot("tromso", Place(9, "Tromsø", "", "Norway", 69.65, 18.96), SizeF(203f, 338f), forecast = "tromso")
+        shot("long", Place(50, names[1], "Wales", "United Kingdom", 53.2, -4.2), SizeF(203f, 338f), age = 5 * 3_600_000L)
+    }
+    @Test fun small() {
+        val s = SizeF(276f, 102f); shot("4x1", mumbai, s, true); shot("4x1-night", FAMOUS[4].place, s, true, hour = 8); shot("4x1-side", mumbai, SizeF(554f, 51f), true); shot("5x1", FAMOUS[7].place, SizeF(349f, 102f), true, hour = 4)
+        shot("3x1", Place(9, "Tromsø", "", "Norway", 69.65, 18.96), SizeF(203f, 102f), true, "tromso"); shot("4x1-long", Place(50, names[1], "Wales", "United Kingdom", 53.2, -4.2), s, true, age = 50 * 3_600_000L); shot("4x1-lost", mumbai, s, true, trouble = Trouble.UNREACHABLE)
+    }
+    /** For the list of widgets on the phone, and for the project page. */
+    @Test fun samples() {
+        store.save(Settings(fahrenheit = false)); val s = SizeF(276f, 102f); shot("sample-large", mumbai, SizeF(203f, 338f), hour = 5); shot("sample-small", FAMOUS[7].place, s, true, hour = 1)
+        shot("sample-night", FAMOUS[4].place, SizeF(276f, 338f), hour = 8); shot("sample-day", FAMOUS[5].place, SizeF(349f, 338f)); shot("sample-small-night", FAMOUS[8].place, s, true, hour = 7)
+    }
+    @Test fun otherStates() {
+        val s = SizeF(203f, 338f); shot("busy", mumbai, s, busy = true); shot("none", null, s); store.forget(mumbai.id); shot("4x1-none", null, SizeF(276f, 102f), true); shot("lost", mumbai, s, trouble = Trouble.UNREACHABLE)
+        store.save(Settings(grey = true)); shot("grey", mumbai, s, hour = 4); shot("4x1-grey", FAMOUS[7].place, SizeF(276f, 102f), true)
+        store.save(Settings(fahrenheit = true, clock24 = true)); shot("fahrenheit", mumbai, s); RuntimeEnvironment.setFontScale(2f); shot("large-text", mumbai, s, hour = 1); shot("4x1-large-text", mumbai, SizeF(276f, 102f), true)
+    }
+    /** The page that asks for the city, with saved cities and for someone who has none. */
+    @get:Rule val ui = createEmptyComposeRule()
+    @Test fun asksForACity() {
+        for ((n, count) in listOf("" to 4, "-new" to 0)) for ((k, w) in listOf("" to PHONE, "-side" to SIDE)) {
+            RuntimeEnvironment.setQualifiers(w); val s = Robolectric.buildActivity(ComponentActivity::class.java).setup(); var chosen: Place? = null; val model = model(count)
+            s.get().setContent { WhichCity(model) { chosen = it } }; ui.waitForIdle(); save("widget-setup$n$k", s.get())
+            if (count > 0) { ui.onNode(hasContentDescription("Delhi", substring = true)).performClick(); assertEquals("Delhi", chosen?.name) } else { ui.onNodeWithText("City I'm in", substring = true).performClick() }
+            s.pause().stop().destroy()
+        }
+    }
+    @Test fun moves() = runBlocking {
+        val s = SizeF(276f, 102f); place(1, mumbai, s, SizeF(554f, 51f), small = true); shadowOf(m).getViewFor(1); Widgets.draw(c, listOf(1))
+        val f = view(1).findViewById<ViewFlipper>(R.id.moving); assertEquals("two seconds of pictures", 12, f.childCount)
+    }
+
+    @Test fun buttonsChangeTheHourAndTheHourComesBack() = runBlocking {
+        val s = SizeF(203f, 338f); place(1, mumbai, s); Widgets.draw(c, listOf(1)); val before = says(1)
+        Widgets.step(c, 1, 1); val next = says(1); assertNotEquals(before, next); Widgets.step(c, 1, -1); assertEquals(before, says(1)); Widgets.step(c, 1, -1); assertNotEquals(before, says(1))
+        val by = System.currentTimeMillis() + 8000; while (says(1) != before && System.currentTimeMillis() < by) Thread.sleep(50); assertEquals("the present hour comes back", before, says(1))
+        repeat(40) { Widgets.step(c, 1, 1) }; assertTrue(says(1), "Midnight" in says(1))
+    }
+    @Test fun aTapAsksForNewWeather() = runBlocking {
+        val s = SizeF(203f, 338f); place(1, mumbai, s, age = 5 * 3_600_000L); place(2, mumbai, SizeF(276f, 102f), small = true); store.save(mumbai.id, read("mumbai"), now - 5 * 3_600_000L)
+        Widgets.draw(c, listOf(1, 2)); assertTrue("5 h ago" in says(1))
+        Widgets.refresh(c, 1); assertEquals(View.VISIBLE, view(1).findViewById<View>(R.id.busy).visibility); val jobs = c.getSystemService(JobScheduler::class.java); assertEquals(1, jobs.allPendingJobs.size)
+        Widgets.fetch(c, 1); assertFalse("ago" in says(1)); assertFalse("the same city elsewhere", "ago" in says(2)); assertEquals(View.GONE, view(1).findViewById<View>(R.id.busy).visibility)
+        fail = Trouble.UNREACHABLE; Widgets.fetch(c, 1); assertTrue(says(1), "No connection" in says(1))
+    }
+    @Test fun halfHourlyWorkOnlyAsksWhenNeeded() = runBlocking {
+        place(1, mumbai, SizeF(203f, 338f)); Widgets.fetch(c, 0); assertEquals(0, asked.size); now += 2 * 3_600_000L; Widgets.fetch(c, 0); assertEquals(1, asked.size)
+    }
+    @Test fun citiesOfWidgetsAreKept() {
+        place(1, mumbai, SizeF(203f, 338f)); place(2, FAMOUS[1].place, SizeF(203f, 338f)); val s = store
+        s.tidy(emptySet()); s.forget(mumbai.id); assertNotNull("a widget still shows it", s.forecast(mumbai.id))
+        Widgets.renumber(c, mapOf(1 to 11, 2 to 1)); assertEquals(mapOf(11 to mumbai.id, 1 to FAMOUS[1].place.id), s.widgets().mapValues { it.value.id })
+        Widgets.forget(c, setOf(11)); assertEquals(setOf(1), s.widgets().keys); s.tidy(emptySet()); assertNull(s.forecast(mumbai.id))
+    }
+    @Test fun aWidgetWithoutACityAsksForOne() = runBlocking {
+        place(1, null, SizeF(203f, 338f)); Widgets.draw(c, listOf(1)); assertTrue("Choose a city" in says(1)); view(1).performClick()
+        assertEquals(WidgetSetup::class.java.name, shadowOf(c).nextStartedActivity.component!!.className)
+        place(2, mumbai, SizeF(203f, 338f)); Widgets.draw(c, listOf(2)); view(2).performClick(); val open: Intent = shadowOf(c).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, open.component!!.className); assertEquals(2, open.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
+    }
+}

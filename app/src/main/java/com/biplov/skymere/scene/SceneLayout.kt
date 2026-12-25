@@ -25,7 +25,7 @@ data class SceneLayout(
     val digitsLeft: Int,
     /** Stars and rain keep out of the corner left of [quietX] and above [quietY], which holds the place name. */
     val quietX: Int, val quietY: Int,
-    /** A small picture for a list: no bars, no temperature, everything drawn smaller. */
+    /** The small widget: no bars, and everything drawn smaller. */
     val card: Boolean = false,
     /** With the week open the picture has moved up [lift] rows, and only its first [strip] rows on the screen are left uncovered. */
     val lift: Int = 0, val strip: Int = 0,
@@ -47,38 +47,49 @@ data class SceneLayout(
     fun barX(hour: Double): Double = barStart + (barEnd - barStart) * hour / 24
 
     companion object {
-        /** A strip [w] cells wide showing the shore and a little water. */
-        fun card(w: Int) = SceneLayout(1, w, CARD_ROWS, false, .41, 52, CARD_ROWS + 4, 0, w, CARD_ROWS, 0, 0, w, 0, 1.0, w, w + 20, 0, 0, card = true)
-        const val CARD_ROWS = 76
+        /** The small widget, with the shore and a little water. When it is [low] its button stands beside the temperature instead of under it. */
+        fun small(width: Int, height: Int, density: Float, nameWidth: Int = 0, tempRoom: Int = 100): SceneLayout {
+            val cell = max(1, floor(height / 84.0 + .5).toInt()); fun cells(px: Double) = ceil(px / cell).toInt()
+            val w = max(1, cells(width.toDouble())); val h = max(1, cells(height.toDouble())); val low = low(height, density)
+            val left = cells(15.0 * density); val right = w - left - if (low) cells(30.0 * density) else 0
+            val scale = h * (if (low) .5 else .42) / Digits.H; val digits = right - (tempRoom * scale).toInt(); val top = cells((if (low) 5.0 else 11.0) * density)
+            return SceneLayout(cell, w, h, false, .41 * h / 76, floor(h * .68 + .5).toInt(), h + 4, 0, w, h, left, top, right, if (low) (h - (Digits.H * scale).toInt()) / 2 else top + 1, scale, max(20, digits - left - 8), digits,
+                left + cells(max(nameWidth.toFloat(), 84 * density).toDouble()), top + cells(40.0 * density), card = true)
+        }
+        fun low(height: Int, density: Float) = height < 72 * density
+        /** A wide and low widget has its buttons beside the bars instead of under them. */
+        fun beside(width: Int, height: Int, density: Float) = height < 250 * density && width >= 330 * density
 
         /**
          * [nameWidth] is the full width of the place name in screen pixels, [tempRoom] the widest temperature of the day, from [Digits.room].
-         * Digits shrink when the two would meet.
+         * Digits shrink when the two would meet. A [widget] keeps room for its buttons under the bars.
          */
-        fun of(width: Int, height: Int, density: Float, insets: Insets = Insets(), nameWidth: Int = 0, tempRoom: Int = 100): SceneLayout {
+        fun of(width: Int, height: Int, density: Float, insets: Insets = Insets(), nameWidth: Int = 0, tempRoom: Int = 100, widget: Boolean = false): SceneLayout {
             val cell = max(1, floor(min(width, height) / 272.0 + .5).toInt())
             fun cells(px: Double) = ceil(px / cell).toInt()
             val w = max(1, cells(width.toDouble())); val h = max(1, cells(height.toDouble()))
             val wide = w > h
-            val pad = if (wide) 26 else 19
-            val left = max(pad, cells(insets.left.toDouble()) + 6)
-            val right = w - max(pad, cells(insets.right.toDouble()) + 6)
-            val top = max(if (wide) 11 else 21, cells(insets.top.toDouble()) + 5)
-            val horizon = floor(h * (if (wide) .475 else .535) + .5).toInt()
+            val beside = widget && beside(width, height, density); val margin = cells(15.0 * density)
+            val pad = if (widget) margin else if (wide) 26 else 19
+            val left = max(pad, if (widget) 0 else cells(insets.left.toDouble()) + 6)
+            val right = w - max(pad, if (widget) 0 else cells(insets.right.toDouble()) + 6)
+            val top = if (widget) margin else max(if (wide) 11 else 21, cells(insets.top.toDouble()) + 5)
             // Under the bars: their labels, then the arrow to the week. Over them: the marker and its hour, clear of the shore.
-            val below = max(if (wide) 19 else 32, cells(insets.bottom + (if (wide) 46.0 else 57.0) * density))
-            val panel = min(max(if (wide) min(72.0, h * .4) else min(118.0, h * .24), below + if (wide) 46.0 else 75.0), h - horizon - max(20.0, h * .12))
+            val below = if (widget) cells((if (beside) 26.0 else 74.0) * density) else max(if (wide) 19 else 32, cells(insets.bottom + (if (wide) 46.0 else 57.0) * density))
+            val over = if (beside) 46.0 * density / cell else if (widget) 50.0 else if (wide) 46.0 else 75.0; val water = max(20.0, h * .12)
+            val horizon = floor(h * (if (wide) .475 else .535) + .5).toInt().let { if (widget) min(it, (h - below - over - water).toInt()).coerceAtLeast(24) else it }
+            val panel = min(max(if (wide) min(72.0, h * .4) else min(118.0, h * .24), below + over), h - horizon - water)
             val bank = floor(h - panel + .5).toInt()
             val name = cells(nameWidth.toDouble())
             fun digitsLeft(scale: Double) = right - (tempRoom * scale).toInt()
             val scale = if (wide || left + name + 10 > digitsLeft(1.0)) .68 else 1.0
-            val quietY = top + cells(56.0 * density); val digitsBottom = top + 1 + (Digits.H * scale).toInt()
+            val quietY = top + cells((if (widget) 44.0 else 56.0) * density); val digitsBottom = top + 1 + (Digits.H * scale).toInt()
             // Far enough up that the clouds stop just short of the words, and a strip that ends at the shore.
             val clear = max(0.0, horizon - quietY - 92 * (horizon / 214.0).coerceIn(.9, 1.5)).toInt()
             val strip = min(horizon - clear - 10, floor(h * if (wide) .38 else .5).toInt()).coerceAtLeast(max(quietY, digitsBottom) + 8)
             return SceneLayout(
                 cell, w, h, wide, if (wide) .74 else 1.0, horizon, bank,
-                barStart = left + 3, barEnd = right - 4,
+                barStart = left + 3, barEnd = if (beside) w / 2 - 6 else right - 4,
                 barBase = h - below,
                 nameX = left, nameY = top, digitsRight = right, digitsY = top + 1, digitScale = scale, nameRoom = max(20, digitsLeft(scale) - left - 8), digitsLeft = digitsLeft(scale),
                 quietX = left + max(if (wide) 70 else 86, name), quietY = quietY,

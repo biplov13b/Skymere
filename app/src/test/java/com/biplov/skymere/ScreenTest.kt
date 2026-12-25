@@ -13,22 +13,15 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.unit.dp
 import com.biplov.skymere.ui.App
-import com.biplov.skymere.ui.SceneScreen
-import com.biplov.skymere.ui.hourNow
 import org.junit.Assert.*
 import org.junit.After
 import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
@@ -40,9 +33,10 @@ internal val names = listOf("Shillong", "Llanfairpwllgwyngyllgogerychwyrndrobwll
 /** Air quality for the first three days only, as far as the real service reaches on a bad day. */
 internal val AIR = (0 until 72).let { h -> """{"hourly":{"time":[${h.joinToString { (1798050600L + it * 3600).toString() }}],"us_aqi":[${h.joinToString { (90 + it).toString() }}]}}""" }
 internal fun read(n: String) = ScreenTest::class.java.getResource("/api/$n.json")!!.readText()
-internal fun model(count: Int, fail: Trouble? = null, here: String = """{"city":"Leh","region":"Ladakh","country":"India","latitude":"34.17","longitude":"77.58"}"""): WeatherModel {
+internal fun model(count: Int, fail: Trouble? = null, here: String = """{"city":"Leh","region":"Ladakh","country":"India","latitude":"34.17","longitude":"77.58"}""", new: Boolean = false): WeatherModel {
+    val store = Store(Files.createTempDirectory("lake").toFile()); if (!new) store.save(Settings(welcomed = true))
     val texts = listOf("mumbai", "tromso", "mcmurdo").filter { "hourly" in read(it) }.map(::read); var n = 0
-    val m = WeatherModel(Store(Files.createTempDirectory("lake").toFile()), Service { u -> fail?.let { throw ServiceException(it) }; if ("search" in u) read("leh") else if ("geojs" in u) here else if ("air-quality" in u) AIR else synchronized(names) { texts[n++ % texts.size] } }, { NOW }, Dispatchers.Main)
+    val m = WeatherModel(store, Service { u -> fail?.let { throw ServiceException(it) }; if ("search" in u) read("leh") else if ("geojs" in u) here else if ("air-quality" in u) AIR else synchronized(names) { texts[n++ % texts.size] } }, { NOW }, Dispatchers.Main)
     val all = FAMOUS.take(3).map { it.place } + names.mapIndexed { i, x -> Place(50L + i, x, "Meghalaya", "India", 25.5 + i, 91.8) }
     for (p in all.take(count)) m.open(p); if (count > 0) m.open(all[0]); return m
 }
@@ -52,15 +46,22 @@ internal fun save(name: String, a: ComponentActivity, clear: Boolean = false) {
     File("build/screens").mkdirs(); File("build/screens/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
 
+/** Drawn the way a graphics chip would, with blur and see-through layers in their places. Takes longer than [save]. */
+internal fun saveTrue(name: String, a: ComponentActivity) {
+    System.setProperty("robolectric.pixelCopyRenderMode", "hardware"); val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); var got = -1
+    android.view.PixelCopy.request(a.window, b, { got = it }, android.os.Handler(Looper.getMainLooper())); shadowOf(Looper.getMainLooper()).idle(); assertEquals(0, got)
+    File("build/screens").mkdirs(); File("build/screens/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+}
+
 /** Uses the app as a finger would and saves pictures on the way. The scene needs a graphics chip, so a flat colour stands in: FrameDump covers it. */
 abstract class ScreenTest {
     @get:Rule val ui = createEmptyComposeRule()
     protected var shown: ActivityController<*>? = null
     /** A screen left open would keep the next test waiting. */
     @After fun close() { shown?.pause()?.stop()?.destroy(); RuntimeEnvironment.setFontScale(1f) }
-    protected fun app(m: WeatherModel, window: String = PHONE, open: Boolean = true, updates: com.biplov.skymere.update.Updates? = null): ComponentActivity {
+    protected fun app(m: WeatherModel, window: String = PHONE, open: Boolean = true, updates: com.biplov.skymere.update.Updates? = null, painter: com.biplov.skymere.gl.Painter? = null): ComponentActivity {
         RuntimeEnvironment.setQualifiers(window); val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); shown = c; val a = c.get()
-        a.setContent { CompositionLocalProvider(LocalInspectionMode provides true) { App(m, updates) } }; ui.waitForIdle()
+        a.setContent { CompositionLocalProvider(LocalInspectionMode provides true, com.biplov.skymere.ui.LocalPainter provides painter) { App(m, updates) } }; if (painter != null) return a; ui.waitForIdle()
         if (open) { ui.onNode(hasClickLabel("Choose a city")).performTouchInput { click() }; ui.waitForIdle() }; return a
     }
     protected fun hasClickLabel(t: String) = SemanticsMatcher("click label $t") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == t }
