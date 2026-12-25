@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
@@ -47,7 +48,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -90,6 +93,11 @@ internal data class LabelInks(val light: Int, val soft: Int, val dark: Int, val 
 }
 
 private val ARROW = 26.dp
+/** From the arrow to the gear, which looks as far from it as the arrow does from the name. */
+internal val TO_GEAR = 6.5.dp
+internal val GEAR = 22.dp
+/** What stands behind the name: the arrow and the gear. */
+internal val HEAD = ARROW + TO_GEAR + GEAR
 /** From letting go to setting off for the present hour. A flick needs about one second of this to come to rest. */
 private const val RETURN_MS = 3000L
 /** Another day left alone on the main scene gives way to today, so a glance at the phone never shows Saturday's weather for now. */
@@ -106,6 +114,9 @@ class Week(val days: List<Ahead>, val chosen: Int, val lift: Lift, val ready: Bo
 /** How far the pill around the name reaches past it while the menu is open. */
 internal val PILL_X = 17.dp
 internal val PILL_Y = 8.dp
+internal val PILL_END = 11.dp
+/** Between the pill and the gear's circle, and between the pill and the menu. */
+internal val APART = 10.dp
 internal val NameStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, fontFamily = Sans, lineHeight = 27.sp)
 
 /**
@@ -159,7 +170,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val insets = with(density) { Insets(safe.getLeft(this, direction), safe.getTop(this), safe.getRight(this, direction), safe.getBottom(this)) }
         val measurer = rememberTextMeasurer()
-        val nameWidth = remember(place, density.density, density.fontScale) { measurer.measure(place.name, NameStyle, maxLines = 1).size.width + with(density) { ARROW.roundToPx() } }
+        val nameWidth = remember(place, density.density, density.fontScale) { measurer.measure(place.name, NameStyle, maxLines = 1).size.width + with(density) { HEAD.roundToPx() } }
         val tempRoom = remember(shown, week?.days) { maxOf(Digits.room(shown.day), week?.days?.maxOfOrNull { Digits.room(it.day) } ?: 0) } // the same all week, so choosing a day never shifts the layout
         val l = remember(constraints, insets, nameWidth, tempRoom, density.density) { SceneLayout.of(constraints.maxWidth, constraints.maxHeight, density.density, insets, nameWidth, tempRoom) }
         SideEffect { scene?.sceneLayout = l; if (current != l) onLayout(l); current = l; lift?.travel = ((l.h - l.strip) * l.cell).toFloat(); lift?.flick = with(density) { 380.dp.toPx() } }
@@ -176,14 +187,16 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         val inPill by remember { derivedStateOf { veil() > .15f } }
         fun cells(x: Int, y: Int) = IntOffset(x * l.cell, y * l.cell)
 
-        Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { alpha = back.value }
+        if (lift != null) Strip(lift, with(density) { (l.strip * l.cell).toDp() })
+        var head by remember { mutableStateOf(IntSize.Zero) } // the name with its arrow
+        Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha } // the pill is larger than the words
             .clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (open) "Close the city list" else "Choose a city", role = Role.Button, onClick = onPlaces)) {
-            Row(Modifier.onGloballyPositioned { onName(it.boundsInRoot()) }.drawBehind { // the name stays sharp in a pill of the menu's colour
+            Row(Modifier.onSizeChanged { head = it }.onGloballyPositioned { onName(it.boundsInRoot()) }.drawBehind { // the name stays sharp in a pill of the menu's colour
                 val k = (veil() * 2).coerceAtMost(1f); if (k == 0f) return@drawBehind
-                val at = Offset(-PILL_X.toPx(), -PILL_Y.toPx()); val area = Size(size.width + (PILL_X + 11.dp).toPx(), size.height + 2 * PILL_Y.toPx()); val round = CornerRadius(18.dp.toPx())
+                val at = Offset(-PILL_X.toPx(), -PILL_Y.toPx()); val area = Size(size.width + (PILL_X + PILL_END).toPx(), size.height + 2 * PILL_Y.toPx()); val round = CornerRadius(18.dp.toPx())
                 drawRoundRect(Color(inks.dark), at, area, round, alpha = k); drawRoundRect(light, at, area, round, Stroke(1.dp.toPx()), alpha = .14f * k)
             }, verticalAlignment = Alignment.CenterVertically) {
-                BasicText(place.name, Modifier.widthIn(max = with(density) { (l.nameRoom * l.cell).toDp() } - ARROW), NameStyle.copy(color = light, shadow = if (inPill) null else edge), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(place.name, Modifier.widthIn(max = with(density) { (l.nameRoom * l.cell).toDp() } - HEAD), NameStyle.copy(color = light, shadow = if (inPill) null else edge), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Line(Sign.DOWN, light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * veil() })
             }
             val small = TextStyle(light, 17.sp, FontWeight.Normal, fontFamily = Sans, shadow = edge)
@@ -194,14 +207,8 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
                 Spacer(Modifier.height(12.dp))
             }
         }
-        // The gear has the free corner under the degree sign, which is there whatever the temperature.
-        Box(Modifier.offset { IntOffset(((l.digitsRight - Digits.RING * l.digitScale / 2) * l.cell - 24.dp.toPx()).roundToInt(), (l.digitsBottom * l.cell - (24 + 11).dp.toPx()).roundToInt()) }.size(48.dp)
-            .graphicsLayer { alpha = back.value * (1 - (veil() * 2.5f).coerceAtMost(1f)) }.then(if (open) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the settings", role = Role.Button, onClick = onSettings)
-            .semantics { contentDescription = if (news) "Settings. A new version is available." else "Settings" }), Alignment.Center) {
-            Line(Sign.GEAR, Color(inks.sky).copy(alpha = .55f), width = 22.dp, pen = 5f); Line(Sign.GEAR, light, width = 22.dp)
-            val warm = if (LocalGrey.current) light else NEWS
-            if (news) Canvas(Modifier.size(22.dp)) { val at = Offset(size.width - 1.dp.toPx(), 1.dp.toPx()); drawCircle(Color(inks.sky), 6.dp.toPx(), at); drawCircle(warm, 4.dp.toPx(), at) }
-        }
+        Gear({ head.height }, veil, light, Color(inks.dark), Color(inks.sky), Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(head.width, 0) }.graphicsLayer { alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha }, news,
+            Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the settings", role = Role.Button, onClick = onSettings).semantics { contentDescription = if (news) "Settings. A new version is available." else "Settings" })
         if (!shown.known) return@BoxWithConstraints
         // The labels go out of focus together with the picture under them, and leave with the bars when the week comes up.
         fun GraphicsLayerScope.leave() { val at = lift?.at ?: 0f; alpha = 1 - (at * 2.5f).coerceAtMost(1f); translationY = -at * (l.h - l.strip) * l.cell }
@@ -247,10 +254,33 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
             }, week.choose)
     }
 }
+
+/** What is left of the picture while the week is open, for a screen reader. Fingers are served by [dragScene]. */
+@Composable
+private fun Strip(lift: Lift, high: Dp) { if (lift.open) Box(Modifier.fillMaxWidth().height(high).semantics { contentDescription = "The scene"; role = Role.Button; onClick("Close the week") { lift.show(false); true } }) }
+
+/**
+ * The gear behind the name's arrow, [high] being the name's height. As the menu opens it moves out of the way of the name's pill and gets a circle of the same height.
+ * The part that answers to touch, [touch], never reaches over the arrow.
+ */
+@Composable
+internal fun Gear(high: () -> Int, veil: () -> Float, light: Color, dark: Color, sky: Color, modifier: Modifier = Modifier, news: Boolean = false, touch: Modifier = Modifier) {
+    val warm = if (LocalGrey.current) light else NEWS; val rest = TO_GEAR + GEAR / 2
+    Box(modifier.offset { val open = PILL_END + APART + PILL_Y - 24.dp; IntOffset((veil() * (open.toPx() + high() / 2f)).roundToInt(), (high() / 2f - 24.dp.toPx()).roundToInt()) }.size(48.dp).then(touch).drawBehind {
+        val k = (veil() * 2).coerceAtMost(1f); if (k == 0f) return@drawBehind
+        val at = Offset(rest.toPx() + (24.dp - rest).toPx() * veil(), size.height / 2); val r = high() / 2f + PILL_Y.toPx()
+        drawCircle(dark, r, at, alpha = k); drawCircle(light, r, at, alpha = .14f * k, style = Stroke(1.dp.toPx()))
+    }) {
+        Box(Modifier.align(Alignment.CenterStart).offset { IntOffset(((rest - GEAR / 2).toPx() + (24.dp - rest).toPx() * veil()).roundToInt(), 0) }.size(GEAR)) {
+            Line(Sign.GEAR, sky, Modifier.graphicsLayer { alpha = .55f * (1 - (veil() * 2).coerceAtMost(1f)) }, GEAR, 5f); Line(Sign.GEAR, light, width = GEAR)
+            if (news) Canvas(Modifier.size(GEAR)) { val at = Offset(size.width - 1.dp.toPx(), 1.dp.toPx()); drawCircle(if (veil() > .25f) dark else sky, 6.dp.toPx(), at); drawCircle(warm, 4.dp.toPx(), at) }
+        }
+    }
+}
 private fun tonesOf(m: SceneMotion) = Tones.of(m.palette())
 
 /**
- * Drags the day sideways and the week up. On the bars the marker comes to the finger at once; elsewhere the finger must first move.
+ * Drags the day sideways and the week up. With the week open a tap brings the scene back. On the bars the marker comes to the finger at once; elsewhere the finger must first move.
  * A finger that then goes up from the bars wanted the week after all, and the hour goes back to where it was.
  */
 private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?, hold: (Boolean) -> Unit, tick: () -> Unit) = pointerInput(l, lift) {
@@ -272,8 +302,11 @@ private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?,
             while (true) {
                 val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 if (!e.pressed) {
-                    if (lifting) { lift?.letGo(speed.calculateVelocity().y); done = true; e.consume() }
+                    if (e.isConsumed) break // taken over, such as by a swipe back from the edge
+                    if (lifting && at > 0f && (e.position - down.position).getDistance() < slop) { lift?.show(false); done = true; e.consume() } // a tap while it moves
+                    else if (lifting) { lift?.letGo(speed.calculateVelocity().y); done = true; e.consume() }
                     else if (held) { motion.release(speed.calculateVelocity().x / ((l.barX(1.0) - l.barX(0.0)) * l.cell)); e.consume() }
+                    else if (at == 1f && !settled) lift?.show(false) // a tap on what is left of the picture
                     else if (onArrow && !settled && abs(down.position.x - size.width / 2) < 56.dp.toPx()) lift?.show(true)
                     break
                 }

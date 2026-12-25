@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>An Android weather app with a pixel-art scene you can drag through the day.</strong><br />
-  Free. No ads, no account, no tracking.
+  Free. No ads, no sign-ups, no tracking.
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ A new version installs over the old one and keeps your cities.
 
 ## Privacy
 
-There are no ads, accounts, analytics or trackers, and the app has no server of its own. To show the weather it sends the position of your chosen cities to Open-Meteo. [PRIVACY.md](PRIVACY.md) lists every service the app talks to and what each one receives.
+There are no ads, sign-ups, analytics or trackers, and the app has no server of its own. To show the weather it sends the position of your chosen cities to Open-Meteo. [PRIVACY.md](PRIVACY.md) lists every service the app talks to and what each one receives.
 
 ## Build
 

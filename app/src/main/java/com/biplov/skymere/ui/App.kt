@@ -61,7 +61,7 @@ private enum class Guide { NONE, FIRST, AGAIN }
 
 /** The scene, with the city list dropping down over it when asked for. [launch] is there when Android's launch screen has to be taken over. */
 @Composable
-fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) = CompositionLocalProvider(LocalGrey provides model.settings.grey) {
+fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) = CompositionLocalProvider(LocalGrey provides model.settings.grey) { Box(Modifier.fillMaxSize()) { // without this box a page that is taken away stays on the screen until something else moves
     val grey = model.settings.grey
     var guide by rememberSaveable { mutableStateOf(if (model.greeting) Guide.FIRST else Guide.NONE) }; var leaving by rememberSaveable { mutableStateOf(false) }; val lake = guide != Guide.NONE && !leaving
     val new = remember { guide == Guide.FIRST }; var curtain by remember { mutableStateOf(launch != null) }; var painted by remember { mutableStateOf(false) }
@@ -112,7 +112,7 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     // What the settings cover is out of reach for screen readers too.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (setup) Modifier.clearAndSetSemantics {} else Modifier)) {
         var sceneLayout by remember { mutableStateOf<SceneLayout?>(null) }
-        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, covered, updates?.news == true, { setup = true }, { name = it }, guide != Guide.NONE, { sceneLayout = it }, { painted = true }) { if (open) close() else open = true }
+        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, covered, updates?.news == true, { if (open) close(); setup = true }, { name = it }, guide != Guide.NONE, { sceneLayout = it }, { painted = true }) { if (open) close() else open = true }
         if (guide != Guide.NONE) Welcome(sceneLayout, motion, !leaving, curtain, guide == Guide.AGAIN,
             { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) { leave(); model.find() } else askFirst.launch(ACCESS_COARSE_LOCATION) }, { leave(); seek = true },
             { val first = guide == Guide.FIRST; leave(); if (first) model.find() }) { guide = Guide.NONE; leaving = false; if (seek) open = true }
@@ -122,10 +122,12 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
         }
         if ((open || there) && name != Rect.Zero) with(LocalDensity.current) {
             val inks = remember { Inks4(motion.palette()) }
-            val left = (name.left.toDp() - PILL_X).coerceAtLeast(0.dp); val below = name.bottom.toDp() + PILL_Y + 10.dp
+            val left = (name.left.toDp() - PILL_X).coerceAtLeast(0.dp); val below = name.bottom.toDp() + PILL_Y + APART
             // The name lies under the catch-all above, so its pill gets a touch area of its own. It also turns a closing menu round.
-            Box(Modifier.offset(left, (name.top.toDp() - PILL_Y).coerceAtLeast(0.dp)).size(name.width.toDp() + PILL_X + 11.dp, name.height.toDp() + PILL_Y * 2)
+            Box(Modifier.offset(left, (name.top.toDp() - PILL_Y).coerceAtLeast(0.dp)).size(name.width.toDp() + PILL_X + PILL_END, name.height.toDp() + PILL_Y * 2)
                 .clickable(remember { MutableInteractionSource() }, null) { if (open) close() else open = true }.clearAndSetSemantics {})
+            Box(Modifier.offset(name.right.toDp() + PILL_END + APART, (name.top.toDp() - PILL_Y).coerceAtLeast(0.dp)).size(name.height.toDp() + PILL_Y * 2) // and so does the gear's circle
+                .clickable(remember { MutableInteractionSource() }, null) { close(); setup = true }.clearAndSetSemantics {})
             Box(Modifier.fillMaxSize().padding(start = left, top = below, end = left, bottom = WindowInsets.safeDrawing.getBottom(this).toDp() + 12.dp)) {
                 CityMenu(model, inks, open, opened, editing, { editing = it }, seek = seek, onNear = { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) model.find() else ask.launch(ACCESS_COARSE_LOCATION) }) { model.open(it) }
             }
@@ -133,4 +135,4 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     }
     if (setup || paged) SettingsPage(model, updates, inksOf(motion, grey), setup, { page.value }, { setup = false; guide = Guide.AGAIN; leaving = false }) { setup = false }
     if (curtain && launch != null) Opening(launch, new, remember { grey }, { painted }) { curtain = false }
-}
+} }

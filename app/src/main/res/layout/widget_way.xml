@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pictures between two hours, which fade away one by one over the picture of the new hour. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/steps" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/widget_way" android:importantForAccessibility="noHideDescendants" />

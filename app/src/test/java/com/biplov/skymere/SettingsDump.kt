@@ -57,7 +57,14 @@ class SettingsDump : ScreenTest() {
         tap(gear); tap(ui.onNodeWithText("Black and white")); assertFalse(m.settings.grey); settle(); assertTrue(coloured("grey-after") > 1000)
     }
     @Test fun nothingBehindTheSettingsAnswersToTouch() { val m = model(3); app(m, open = false); settle(); tap(gear); ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, bottom - 8)) }; settle(); isOpen(true); ui.onAllNodes(hasClickLabel("Choose a city")).assertCountEquals(0) }
-    @Test fun theGearRestsWhileTheMenuIsOpen() { app(model(2)); settle(); ui.onAllNodes(hasClickLabel("Open the settings")).assertCountEquals(0) }
+    /** It stands beside the open menu and leads on from there. The arrow next to it still belongs to the name. */
+    @Test fun theGearWorksWhileTheMenuIsOpen() {
+        val m = model(2); val a = app(m, open = false); settle(); fun box(l: String) = ui.onNode(hasClickLabel(l)).fetchSemanticsNode().boundsInRoot
+        val closed = box("Open the settings"); assertTrue("beside the name", closed.center.y - box("Choose a city").top < 30 * a.resources.displayMetrics.density)
+        ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(closed.left - 3, closed.center.y)) }; settle(); ui.onNodeWithContentDescription("Search for a city").assertExists()
+        assertTrue(box("Open the settings").left > closed.left); save("gear-menu", a); tap(gear); isOpen(true); ui.onAllNodesWithContentDescription("Search for a city").assertCountEquals(0)
+        a.onBackPressedDispatcher.onBackPressed(); settle(); isOpen(false); assertEquals("back in its place", closed, box("Open the settings"))
+    }
     /** The page takes its colours from the scene, so it is looked at in several lights. */
     @Test fun settingsInOtherLights() {
         val m = model(1); val u = updates { Web.Answer(200, found) }; u.daily(); settle()

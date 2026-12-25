@@ -8,6 +8,7 @@ import com.biplov.skymere.gl.Painter
 import com.biplov.skymere.gl.Print
 import com.biplov.skymere.scene.*
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -20,7 +21,10 @@ import java.util.zip.GZIPOutputStream
 class BookPainter(var writing: Boolean = false) : Painter {
     private val book = File("build/paint"); private var land: Triple<SceneLayout, ScenePlace, Pair<ArtMap, Frame>>? = null
     var closed = false; private set
+    /** After so many pictures it waits until [more] is complete. */
+    var most = Int.MAX_VALUE; var more = CompletableDeferred(Unit)
     override suspend fun paint(l: SceneLayout, m: SceneMotion, seconds: Double, into: Bitmap?): Print {
+        if (most-- <= 0) more.await()
         var left = seconds; do { m.step(left); left -= .06 } while (left > 0)
         return draw(l, m)
     }

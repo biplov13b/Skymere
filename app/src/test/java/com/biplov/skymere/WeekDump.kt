@@ -40,6 +40,17 @@ class WeekDump : ScreenTest() {
         swipe(.8f, .5f); weekIsOpen(true); swipe(.5f, .9f); swipe(.45f, .95f); weekIsOpen(false) // the page scrolls first, then comes down
         swipe(.6f, .59f); weekIsOpen(false); ui.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .2f, height * .5f), androidx.compose.ui.geometry.Offset(width * .8f, height * .47f), 300) }; settle(); weekIsOpen(false); assertFalse(a.isFinishing)
     }
+    @Test fun aTapOnThePictureBringsTheSceneBack() {
+        val m = model(2); app(m, open = false); settle(); settle(); fun tap(y: Float) { ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, height * y)) }; settle() }
+        tap(.3f); weekIsOpen(false); swipe(.6f, .3f); weekIsOpen(true); tap(.3f); weekIsOpen(false); swipe(.6f, .3f); weekIsOpen(true); tap(.55f); weekIsOpen(true) // not on the page itself
+        ui.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .2f, height * .3f), androidx.compose.ui.geometry.Offset(width * .7f, height * .3f), 300) }; settle(); weekIsOpen(true) // moving the day is no tap
+        ui.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(2f, height * .3f)); moveBy(androidx.compose.ui.geometry.Offset(6 * density, 0f)); cancel() }; settle(); weekIsOpen(true) // Android took the finger for a swipe back
+        fun on(y: Float) = ui.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, height * y)); up() }
+        ui.mainClock.autoAdvance = false; on(.3f); ui.mainClock.advanceTimeBy(80); on(.3f); ui.mainClock.autoAdvance = true; settle(); weekIsOpen(false) // a second tap on the way down does not bring it back
+        ui.mainClock.autoAdvance = false; ui.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(centerX, height * .6f), androidx.compose.ui.geometry.Offset(centerX, height * .3f), 200) }; ui.mainClock.advanceTimeBy(150); on(.2f); ui.mainClock.autoAdvance = true; settle(); weekIsOpen(false) // nor does a tap on the way up get lost
+        swipe(.6f, .3f); weekIsOpen(true); ui.onNode(hasClickLabel("Close the week")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(); weekIsOpen(false); swipe(.6f, .3f)
+        ui.onNode(hasClickLabel("Choose a city")).performTouchInput { click() }; settle(); row("Delhi").assertExists(); weekIsOpen(true)
+    }
     @Test fun anotherCityStartsOnToday() {
         val m = model(3); val a = app(m, open = false); settle(); settle(); swipe(.6f, .3f); day("Saturday").performTouchInput { click() }; settle()
         ui.onNode(hasClickLabel("Choose a city")).performTouchInput { click() }; settle(); save("week-menu", a); row("Delhi").performTouchInput { click() }; settle(); assertEquals("Delhi", m.current?.name); weekIsOpen(true); ui.onNodeWithText("Today at", substring = true).assertExists()

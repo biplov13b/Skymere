@@ -19,6 +19,7 @@ import androidx.compose.ui.test.*
 import com.biplov.skymere.data.*
 import com.biplov.skymere.data.Settings
 import com.biplov.skymere.widget.*
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import org.robolectric.Robolectric
@@ -68,8 +69,8 @@ class WidgetTest {
     }
     private fun save(name: String, b: Bitmap) { File("build/screens").mkdirs(); File("build/screens/widget-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     private fun shot(name: String, p: Place?, size: SizeF, small: Boolean = false, forecast: String = "mumbai", hour: Int = 0, age: Long = 0, busy: Boolean = false, trouble: Trouble? = null) = runBlocking {
-        val id = 1; book.writing = true; now += hour * 3_600_000L; place(id, p, size, small = small, forecast = forecast, age = age)
-        Widgets.draw(c, listOf(id), quick = true, busy = busy, trouble = trouble); save(name, picture(id, size)); now -= hour * 3_600_000L
+        val id = 1; book.writing = true; now += hour * 3_600_000L; place(id, p, size, small = small, forecast = forecast, age = age); if (busy) Widgets.waiting += id
+        Widgets.draw(c, listOf(id), quick = true, trouble = trouble); Widgets.waiting -= id; save(name, picture(id, size)); now -= hour * 3_600_000L
     }
 
     @Test fun large() {
@@ -111,6 +112,41 @@ class WidgetTest {
         Widgets.step(c, 1, 1); val next = says(1); assertNotEquals(before, next); Widgets.step(c, 1, -1); assertEquals(before, says(1)); Widgets.step(c, 1, -1); assertNotEquals(before, says(1))
         val by = System.currentTimeMillis() + 8000; while (says(1) != before && System.currentTimeMillis() < by) Thread.sleep(50); assertEquals("the present hour comes back", before, says(1))
         repeat(40) { Widgets.step(c, 1, 1) }; assertTrue(says(1), "Midnight" in says(1))
+    }
+    private fun <T : View> part(id: Int) = view(1).findViewById<T>(id)
+    /** A tap leads to the next hour in small steps, once, and then the scene there moves like any other. So does the way back. */
+    @Test fun theWayToAnotherHourIsSmooth() = runBlocking {
+        val s = SizeF(203f, 338f); place(1, mumbai, s); Widgets.draw(c, listOf(1)); val before = says(1); val round = part<ViewFlipper>(R.id.moving).childCount; assertTrue(round >= 5); assertEquals(0, part<ViewGroup>(R.id.way).childCount)
+        fun way() = part<ViewGroup>(R.id.way).getChildAt(0) as? ViewGroup
+        fun until(what: String, ms: Long, ok: () -> Boolean) { val by = System.currentTimeMillis() + ms; while (!ok() && System.currentTimeMillis() < by) Thread.sleep(10); assertTrue(what, ok()) }
+        Widgets.step(c, 1, 1); val next = says(1); assertNotEquals(before, next); assertEquals(6, way()!!.childCount)
+        val a = way()!!.layoutAnimation; assertEquals(android.view.animation.LayoutAnimationController.ORDER_REVERSE, a.order); assertEquals(1f, a.delay); assertEquals(70, a.animation.duration); assertTrue(a.animation.fillAfter)
+        until("moving again at the new hour", 1500) { way() == null && part<ViewFlipper>(R.id.moving).childCount == round }; assertEquals(next, says(1))
+        until("on the way back", 4000) { way() != null }; assertEquals(before, says(1)); until("moving again", 1500) { way() == null && part<ViewFlipper>(R.id.moving).childCount == round }
+        // Fast taps go on from what is to be seen, and none is lost.
+        val taps = List(3) { launch(kotlinx.coroutines.Dispatchers.Default) { Widgets.step(c, 1, 1) } }; taps.forEach { it.join() }; val three = says(1); assertTrue(three, "3 pm" in three); Widgets.step(c, 1, -1); assertNotEquals(three, says(1)); Widgets.step(c, 1, 1); assertEquals(three, says(1))
+        // After the last hour of the day there is nothing to change, so the scene just goes on.
+        repeat(26) { Widgets.step(c, 1, 1) }; until("moving at the last hour", 3000) { way() == null && part<ViewFlipper>(R.id.moving).childCount == round }
+        val last = part<ViewFlipper>(R.id.moving).getChildAt(0); Widgets.step(c, 1, 1); Thread.sleep(300); assertSame(last, part<ViewFlipper>(R.id.moving).getChildAt(0))
+        // Without animations it changes at once.
+        android.provider.Settings.Global.putFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f); val end = says(1); Widgets.step(c, 1, -1); assertNull(way()); assertNotEquals(end, says(1))
+    }
+    /** Widgets are drawn every half hour, so a new hour may have begun since. A tap still counts from what is to be seen. */
+    @Test fun aTapCountsFromTheHourShown() = runBlocking {
+        place(1, mumbai, SizeF(203f, 338f)); Widgets.draw(c, listOf(1)); assertTrue(says(1), "Noon" in says(1)); now += 3_600_000L
+        view(1).findViewById<View>(R.id.back).performClick(); shadowOf(android.os.Looper.getMainLooper()).idle(); val by = System.currentTimeMillis() + 3000; while ("Noon" in says(1) && System.currentTimeMillis() < by) Thread.sleep(10); assertTrue(says(1), "11 am" in says(1))
+    }
+    /** What the launcher makes of the way, picture by picture. */
+    @Test fun wayInPictures() = runBlocking {
+        book.writing = true; now += 4 * 3_600_000L; val s = SizeF(276f, 338f); place(1, FAMOUS[4].place, s); Widgets.draw(c, listOf(1), quick = true); save("way-before", picture(1, s)); book.most = 7; book.more = kotlinx.coroutines.CompletableDeferred(); Widgets.step(c, 1, 1) // and nothing more, so it stays on its way
+        val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get(); val d = c.resources.displayMetrics.density; val v = view(1); (v.parent as? ViewGroup)?.removeView(v)
+        val w = ceil(s.width * d).toInt(); val h = ceil(s.height * d).toInt(); act.setContentView(FrameLayout(act).apply { addView(v, FrameLayout.LayoutParams(w, h)) }); shadowOf(android.os.Looper.getMainLooper()).idle()
+        val info = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(v); val time = info.javaClass.getDeclaredField("mDrawingTime").apply { isAccessible = true }
+        val sheet = Bitmap.createBitmap(w * 6, h * 2, Bitmap.Config.ARGB_8888); val on = Canvas(sheet)
+        for (i in 0 until 12) { time.setLong(info, 5000L + i * 40); on.save(); on.translate(w * (i % 6).toFloat(), h * (i / 6).toFloat()); v.draw(on); on.restore() }; save("way", sheet); now -= 4 * 3_600_000L
+        fun part(i: Int) = IntArray(w * h / 2).also { sheet.getPixels(it, 0, w, w * (i % 6), h * (i / 6) + h / 5, w, h / 2) }
+        fun apart(a: Int, b: Int): Double { val x = part(a); val y = part(b); return x.indices.sumOf { i -> (0..16 step 8).sumOf { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) } } / x.size.toDouble() }
+        val whole = apart(0, 11); println("WAY " + (1..11).map { "%.1f".format(apart(it - 1, it)) } + " of %.1f".format(whole)); assertTrue(whole > 5); for (i in 1..11) assertTrue("no cut at $i", apart(i - 1, i) < whole * .45)
     }
     @Test fun aTapAsksForNewWeather() = runBlocking {
         val s = SizeF(203f, 338f); place(1, mumbai, s, age = 5 * 3_600_000L); place(2, mumbai, SizeF(276f, 102f), small = true); store.save(mumbai.id, read("mumbai"), now - 5 * 3_600_000L)

@@ -189,7 +189,7 @@ private fun About(updates: Updates?, inks: Inks4, onWelcome: () -> Unit, onCredi
         Spacer(Modifier.height(16.dp)); Say("Skymere", 28.sp, inks.light, Modifier.semantics { heading() }, strong = true, align = TextAlign.Center)
         Spacer(Modifier.height(4.dp)); Say("The day's weather over a little lake.", 16.sp, inks.quiet, align = TextAlign.Center)
         Spacer(Modifier.height(14.dp)); Say("Made by Biplov", 17.sp, inks.light, strong = true, align = TextAlign.Center)
-        Spacer(Modifier.height(4.dp)); Say("Free, with no ads and no accounts.", 15.sp, inks.quiet, Modifier.padding(horizontal = 8.dp), align = TextAlign.Center)
+        Spacer(Modifier.height(4.dp)); Say("Free, no ads or sign-ups.", 15.sp, inks.quiet, Modifier.padding(horizontal = 8.dp), align = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((sign, name, go) in listOf(Triple(Sign.GITHUB, "GitHub repository") { context.web(HOME) }, Triple(Sign.MAIL, "Email") { context.mail() }))
@@ -235,7 +235,7 @@ private fun Credits(inks: Inks4) {
         note("The weather", "Open-Meteo receives your searches and the position of your cities. Widgets ask about once an hour, also while the app is closed.")
         Divide(inks); note("The city you are in", "Only if you allow it, your location is used, rounded to about a kilometre, and Android's address service turns it into a name. Otherwise GeoJS is asked which city your internet connection is in.")
         Divide(inks); note("New versions", "GitHub is asked once a day whether there is a newer Skymere, unless you switch that off.")
-        Divide(inks); note("Nothing else", "No ads, no accounts, no tracking.", "$HOME/blob/main/PRIVACY.md")
+        Divide(inks); note("Nothing else", "No ads, no sign-ups, no tracking.", "$HOME/blob/main/PRIVACY.md")
     }
     Label("Skymere", inks); Card(inks) {
         note("Copyright 2026 Biplov", "The app's own code is under the Apache License 2.0.", "https://www.apache.org/licenses/LICENSE-2.0")

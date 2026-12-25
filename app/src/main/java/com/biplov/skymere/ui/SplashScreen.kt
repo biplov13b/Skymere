@@ -41,14 +41,14 @@ fun Opening(launch: Launch, first: Boolean, grey: Boolean, ready: () -> Boolean,
     val context = LocalContext.current; val back = colorResource(if (grey) R.color.night_grey else R.color.night)
     var at by remember { mutableFloatStateOf(0f) }; var gone by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f; val born = System.nanoTime()
+        val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f; val born = withFrameNanos { it } // the same clock as System.nanoTime
         while (true) {
-            val now = withFrameNanos { System.nanoTime() }; val here = (now - born) / 1e6f
+            val now = withFrameNanos { it }; val here = (now - born) / 1e6f
             val from = launch.from ?: if (here > 500) born + 500_000_000 else continue // not every way into the app shows Android's launch screen
             at = if (still) PLAYED_MS else (now - from) / 1e6f
             if (ready() && (!first || at >= PLAYED_MS) || here > 4000) break
         }
-        if (!still) { val since = withFrameNanos { it }; val takes = if (first) 480 else 300; while (gone < 16) gone = (((withFrameNanos { it }) - since) / 1e6f / takes * 16).toInt().coerceAtMost(16) }
+        if (!still) { val since = withFrameNanos { it }; val takes = if (first) 480 else 300; while (gone < 16) gone = (((withFrameNanos { it }) - since) / 1e6f / takes * 16).toInt().coerceAtMost(16); withFrameNanos {} } // the last frame is an empty one, whatever comes after it
         onGone()
     }
     val dot = 8

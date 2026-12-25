@@ -1,6 +1,6 @@
 # Privacy
 
-Skymere has no ads, no accounts, no analytics and no trackers. It has no server of its own, so nothing is sent to the developer. To show the weather it has to ask a few public services. This page lists all of them.
+Skymere has no ads, no sign-ups, no analytics and no trackers. It has no server of its own, so nothing is sent to the developer. To show the weather it has to ask a few public services. This page lists all of them.
 
 ## What leaves the phone
 

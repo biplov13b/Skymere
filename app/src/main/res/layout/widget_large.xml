@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The moving picture, the still part with the bars, and the buttons. WidgetPicture fills it in. -->
+<!-- The moving picture, the still part with the bars, the way from one hour to another, the words, and the buttons. WidgetPicture fills it in. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_back" android:clipToOutline="true">
     <ViewFlipper android:id="@+id/moving" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="167" android:importantForAccessibility="noHideDescendants" />
     <ImageView android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="matrix" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/way" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="noHideDescendants" />
+    <FrameLayout android:id="@+id/words" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="noHideDescendants" />
     <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="48dp" android:layout_gravity="bottom" android:layout_marginLeft="9dp" android:layout_marginRight="9dp" android:layout_marginBottom="4dp" android:orientation="horizontal">
         <ImageView android:id="@+id/back" style="@style/WidgetButton" android:src="@drawable/widget_previous" android:contentDescription="@string/widget_previous" />
         <FrameLayout android:id="@+id/between" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />

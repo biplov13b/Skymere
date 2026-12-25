@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,8 @@ internal abstract class Mini(val title: String, val says: String, protected val 
     /** Where the finger is, and how firmly it presses. */
     var finger by mutableStateOf(Offset.Zero); private set
     var press by mutableFloatStateOf(0f); private set
+    /** The name with its arrow, in real pixels. */
+    var head by mutableStateOf(IntSize.Zero)
     private val spare = arrayOfNulls<Bitmap>(3); private var turn = 0
 
     open fun rest() { motion = SceneMotion(home, hour0); press = 0f; veil = 0f }
@@ -113,13 +116,13 @@ internal class CityMini : Mini("Tap the name for cities", "Search, switch, or le
     private suspend fun turn(open: Boolean) { val from = veil; run(260) { veil = from + ((if (open) 1 else 0) - from) * it } }
     override suspend fun play(scope: CoroutineScope) {
         val l = layout ?: return; val name = Offset((l.nameX + 26f) / l.w, (l.nameY + 8f) / l.h)
-        fun row(p: ScenePlace) = Offset(.42f, (l.nameY * WIDTH / l.w + 27 + PILL_Y.value + 10 + 8 + 50 + 15 + 50 * cities.indexOf(p) + 25) / (WIDTH / l.w * l.h))
+        fun row(p: ScenePlace) = Offset(.42f, (l.nameY * WIDTH / l.w + 27 + PILL_Y.value + APART.value + 8 + 50 + 15 + 50 * cities.indexOf(p) + 25) / (WIDTH / l.w * l.h))
         suspend fun go(p: ScenePlace) { tap(row(p)); here = p; motion.show(p, 17.0); turn(false) }
         delay(600); turn(false); delay(1100); tap(name); turn(true); delay(600); go(cities[0]); delay(1900); tap(name); turn(true); delay(500); go(home); delay(1500); tap(name); turn(true); delay(500)
     }
     @Composable override fun Over(l: SceneLayout) {
         if (veil == 0f) return
-        val inks = tones; val top = with(LocalDensity.current) { (l.nameY * l.cell).toDp() } + 27.dp + PILL_Y + 10.dp; val left = with(LocalDensity.current) { (l.nameX * l.cell).toDp() } - PILL_X
+        val inks = tones; val top = with(LocalDensity.current) { (l.nameY * l.cell).toDp() } + 27.dp + PILL_Y + APART; val left = with(LocalDensity.current) { (l.nameX * l.cell).toDp() } - PILL_X
         Column(Modifier.offset(left.coerceAtLeast(0.dp), top).width(292.dp).graphicsLayer { alpha = (veil / .2f).coerceIn(0f, 1f); translationY = (veil - 1) * 10.dp.toPx(); scaleY = .3f + .7f * veil; transformOrigin = TransformOrigin(0f, 0f) }.clip(RoundedCornerShape(24.dp)).background(inks.dark)
             .border(1.dp, inks.light.copy(alpha = .14f), RoundedCornerShape(24.dp)).padding(8.dp)) {
             @Composable fun line(sign: Sign?, words: String, more: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +143,7 @@ internal class GreyMini : Mini("Go black and white", "It's the first switch in t
     override suspend fun play(scope: CoroutineScope) {
         val l = layout ?: return
         delay(700); on = false; motion.grey = false; delay(1500)
-        tap(Offset((l.digitsRight - Digits.RING * l.digitScale.toFloat() / 2) / l.w, (l.digitsBottom + 6f) / l.h)); run(300) { page = it }; delay(700)
+        tap(Offset((l.nameX + head.width / l.cell.toFloat()) / l.w + (TO_GEAR + GEAR / 2).value / WIDTH, (l.nameY + head.height / 2f / l.cell) / l.h)); run(300) { page = it }; delay(700)
         tap(Offset(.84f, .185f)); on = true; motion.grey = true; delay(1300); run(260) { page = 1 - it }; delay(500); drag(20.0 to 2000, 16.0 to 1600); delay(900)
     }
     @Composable override fun Over(l: SceneLayout) {
@@ -162,7 +165,7 @@ internal class GreyMini : Mini("Go black and white", "It's the first switch in t
 @Composable
 internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
     val real = LocalDensity.current; val small = Density(w / WIDTH, 1f)
-    val measurer = rememberTextMeasurer(); val name = remember(p, w) { maxOf(measurer.measure(p.motion.place.name, NameStyle, maxLines = 1, density = small).size.width + with(small) { 26.dp.roundToPx() }, measurer.measure("Sunset 6:06 pm", TextStyle(fontSize = 17.sp, fontFamily = Sans), maxLines = 1, density = small).size.width) }
+    val measurer = rememberTextMeasurer(); val name = remember(p, w) { maxOf(measurer.measure(p.motion.place.name, NameStyle, maxLines = 1, density = small).size.width + with(small) { HEAD.roundToPx() }, measurer.measure("Sunset 6:06 pm", TextStyle(fontSize = 17.sp, fontFamily = Sans), maxLines = 1, density = small).size.width) }
     val l = remember(p, w, h, name) { SceneLayout.of(w, h, small.density, Insets(top = (30 * small.density).roundToInt()), name) }
     SideEffect { p.layout = l }
     val round = RoundedCornerShape(with(real) { (w * .115f).toDp() })
@@ -179,13 +182,12 @@ internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
         }
         val place = p.motion.place; val at = p.hour.roundToInt().coerceIn(0, 24)
         Column(Modifier.offset { cells(l.nameX, l.nameY) }) {
-            Row(Modifier.drawBehind { if (p.veil > 0) { val a = (p.veil * 2).coerceAtMost(1f); drawRoundRect(p.tones.dark, Offset(-PILL_X.toPx(), -PILL_Y.toPx()), Size(size.width + 28.dp.toPx(), size.height + 2 * PILL_Y.toPx()), CornerRadius(18.dp.toPx()), alpha = a) } }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.onSizeChanged { p.head = it }.drawBehind { if (p.veil > 0) { val a = (p.veil * 2).coerceAtMost(1f); drawRoundRect(p.tones.dark, Offset(-PILL_X.toPx(), -PILL_Y.toPx()), Size(size.width + (PILL_X + PILL_END).toPx(), size.height + 2 * PILL_Y.toPx()), CornerRadius(18.dp.toPx()), alpha = a) } }, verticalAlignment = Alignment.CenterVertically) {
                 BasicText(place.name, style = NameStyle, maxLines = 1, color = { p.tones.light }); Line(Sign.DOWN, p.tones.light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * p.veil })
             }
             Words(place.day.label(at.toDouble(), false), 17.sp, Modifier.padding(top = 3.dp).graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }) { p.tones.light }
         }
-        val gear = 22.dp
-        Line(Sign.GEAR, p.tones.light, Modifier.offset { IntOffset(((l.digitsRight - Digits.RING * l.digitScale / 2) * l.cell - (gear / 2).toPx()).roundToInt(), (l.digitsBottom * l.cell - (gear / 2 + 11.dp).toPx()).roundToInt()) }.graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }, width = gear)
+        Gear({ p.head.height }, { p.veil }, p.tones.light, p.tones.dark, Color.Transparent, Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(p.head.width, 0) })
         p.Over(l)
         Box(Modifier.offset { IntOffset((p.finger.x * w - 29.dp.toPx()).roundToInt(), (p.finger.y * h - 29.dp.toPx()).roundToInt()) }.size(58.dp).graphicsLayer { alpha = p.press; scaleX = 1.25f - .25f * p.press; scaleY = scaleX }
             .background(Color.White.copy(alpha = .4f), CircleShape).border(2.5.dp, Color.White.copy(alpha = .85f), CircleShape))
