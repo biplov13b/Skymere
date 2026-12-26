@@ -27,6 +27,7 @@ import com.biplov.skymere.ui.hourName
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * What one widget has to show. [says] stands under the name, and [note] is a smaller remark, such as the age of the weather.
@@ -44,8 +45,8 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
 
     /** The scene's shape in a widget of [size], and how much memory one moving picture and the part that stands still take. */
     inner class Plan(val face: Face, val size: SizeF) {
-        // A little larger than asked for, since launchers round.
-        val width = ceil(size.width * dp).toInt() + 2; val height = ceil(size.height * dp).toInt() + 2
+        // To the pixel, so that nothing is scaled where the launcher measures as the app does.
+        val width = (size.width * dp).roundToInt(); val height = (size.height * dp).roundToInt()
         val beside = SceneLayout.beside(width, height, dp)
         /** Wide enough for the buttons and the words between them in one row. */
         val row = !beside && width >= 330 * dp
@@ -54,8 +55,8 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
             if (face.small) SceneLayout.small(width, height, dp, name, room) else SceneLayout.of(width, height, dp, nameWidth = name, tempRoom = room, widget = true) }
         val split = layout.floor * layout.cell
         val moving = width * min(split, height) * 2; val still = width * (height - split).coerceAtLeast(0) * 2
-        /** Rows that can be seen, pixels for each cell in a passing picture, and the memory such a picture takes. */
-        val rows = min(layout.h, (height + layout.cell - 1) / layout.cell); val fine = min(2, layout.cell); val step = layout.w * fine * rows * fine * 2
+        /** Pixels for each cell in a passing picture, and the memory such a picture takes. */
+        val fine = min(2, layout.cell); val step = (width * fine / layout.cell) * (height * fine / layout.cell) * 2
     }
 
     /**
@@ -70,22 +71,23 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
         val motion = motion(to); val seam = frames / 3; val prints = List(frames + seam) { painter.paint(l, motion, if (it == 0) clock + steps * WAY_MS / 1000.0 else FRAME)?.bitmap ?: return null }
         for (i in 0 until seam) dissolve(prints[frames + i], prints[i], (i + 1.0) / (seam + 1))
         val inks = LabelInks.of(motion); val v = RemoteViews(c.packageName, if (face.small) R.layout.widget_small else R.layout.widget_large)
-        v.removeAllViews(R.id.moving); v.removeAllViews(R.id.words)
-        for (i in 0 until frames) v.addView(R.id.moving, RemoteViews(c.packageName, R.layout.widget_frame).apply { setImageViewBitmap(R.id.frame, picture(p, prints[i], 0, min(p.split, p.height))) })
+        // The first picture also stands behind the others: some launchers miss one of the round now and then, and nothing dark should show.
+        val upper = List(frames) { picture(p, prints[it], 0, min(p.split, p.height)) }; v.setImageViewBitmap(R.id.still, upper[0]); v.removeAllViews(R.id.moving)
+        for (print in upper) v.addView(R.id.moving, RemoteViews(c.packageName, if (face.small) R.layout.widget_whole else R.layout.widget_frame).apply { setImageViewBitmap(R.id.frame, print) })
         v.top(p, inks)
         if (!face.small) {
             v.bottom(p, inks); v.removeAllViews(R.id.way)
             if (steps > 0) v.addView(R.id.way, RemoteViews(c.packageName, R.layout.widget_way).apply { for (print in way.reversed()) addView(R.id.steps, step(p, print)) })
-            v.setImageViewBitmap(R.id.panel, picture(p, prints[0], p.split, p.height)); v.setViewLayoutMargin(R.id.panel, RemoteViews.MARGIN_TOP, p.split.toFloat(), COMPLEX_UNIT_PX)
-            v.setViewVisibility(R.id.between, if (p.row) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.after, if (p.row) View.GONE else View.VISIBLE)
-            v.setViewLayoutMargin(R.id.buttons, RemoteViews.MARGIN_LEFT, if (p.beside) l.w / 2f * l.cell else 9 * dp, COMPLEX_UNIT_PX)
+            // The ground goes on behind the pictures, for a widget that is higher than it was said to be.
+            val panel = picture(p, prints[0], p.split, p.height); v.setImageViewBitmap(R.id.panel, panel); v.setColorStateList(android.R.id.background, "setBackgroundTintList", ColorStateList.valueOf(panel.getPixel(0, panel.height - 1)))
+            for ((view, on) in listOf(R.id.between to p.row, R.id.after to !p.row, R.id.half to p.beside)) v.setViewVisibility(view, if (on) View.VISIBLE else View.GONE)
             for (view in intArrayOf(R.id.back, R.id.next)) v.setViewVisibility(view, if (face.scene.known) View.VISIBLE else View.INVISIBLE)
             for ((view, by) in listOf(R.id.back to -1, R.id.next to 1)) {
-                val on = face.hour + by in 0..face.scene.day.last; button(v, view, inks, if (on) 1f else .35f); v.setOnClickPendingIntent(view, tap(if (by < 0) SkyWidget.BACK else SkyWidget.NEXT, face))
+                val on = face.hour + by in 0..face.scene.day.last; button(v, if (by < 0) R.id.back_face else R.id.next_face, inks, if (on) 1f else .35f); v.setOnClickPendingIntent(view, tap(if (by < 0) SkyWidget.BACK else SkyWidget.NEXT, face))
             }
         }
-        button(v, R.id.refresh, inks, 1f); v.setOnClickPendingIntent(R.id.refresh, tap(SkyWidget.REFRESH, face))
-        v.setColorStateList(R.id.busy, "setIndeterminateTintList", ColorStateList.valueOf(inks.light)); v.setViewVisibility(R.id.busy, if (face.busy) View.VISIBLE else View.GONE); v.setInt(R.id.refresh, "setImageAlpha", if (face.busy) 0 else 255)
+        button(v, R.id.refresh_face, inks, 1f); v.setOnClickPendingIntent(R.id.refresh, tap(SkyWidget.REFRESH, face))
+        v.setColorStateList(R.id.busy, "setIndeterminateTintList", ColorStateList.valueOf(inks.light)); v.setViewVisibility(R.id.busy, if (face.busy) View.VISIBLE else View.GONE); v.setInt(R.id.refresh_face, "setImageAlpha", if (face.busy) 0 else 255)
         v.setViewVisibility(R.id.refresh, if (face.place.id == Place.NOWHERE.id) View.GONE else View.VISIBLE)
         v.setContentDescription(android.R.id.background, listOfNotNull(face.place.name, face.scene.day.hours[face.hour].temp.takeIf { face.scene.known }?.let { "$it ${face.units.degrees}" }, face.says, face.note, face.lines.firstOrNull().takeIf { !face.small }).joinToString(", "))
         val open = if (face.place.id == Place.NOWHERE.id) WidgetSetup::class.java else MainActivity::class.java
@@ -105,38 +107,36 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
         return out
     }
     /** A picture that is only passing by: painted smaller to save memory, and enlarged by the launcher. */
-    private fun step(p: Plan, print: Bitmap) = RemoteViews(c.packageName, R.layout.widget_step).apply {
-        val out = Bitmap.createBitmap(print.width * p.fine, p.rows * p.fine, Bitmap.Config.RGB_565); Canvas(out).drawBitmap(print, null, Rect(0, 0, out.width, print.height * p.fine), sharp)
-        setImageViewBitmap(R.id.step, out); setViewLayoutWidth(R.id.step, (print.width * p.layout.cell).toFloat(), COMPLEX_UNIT_PX); setViewLayoutHeight(R.id.step, (p.rows * p.layout.cell).toFloat(), COMPLEX_UNIT_PX)
+    private fun step(p: Plan, print: Bitmap) = RemoteViews(c.packageName, R.layout.widget_whole).apply {
+        val cell = p.layout.cell; val out = Bitmap.createBitmap(p.width * p.fine / cell, p.height * p.fine / cell, Bitmap.Config.RGB_565)
+        Canvas(out).apply { scale(out.width * cell / p.width.toFloat(), out.height * cell / p.height.toFloat()); drawBitmap(print, 0f, 0f, sharp) }; setImageViewBitmap(R.id.frame, out)
     }
 
-    /** Words are a picture of their own, so they stay sharp and in place while the scene moves behind them. [draw] uses the widget's own measures. */
-    private fun RemoteViews.words(left: Float, top: Float, width: Float, height: Float, draw: Canvas.() -> Unit) {
-        val x = floor(left).toInt(); val y = floor(top).toInt(); val b = Bitmap.createBitmap(ceil(width).toInt().coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        Canvas(b).apply { translate(-x.toFloat(), -y.toFloat()); draw() }
-        addView(R.id.words, RemoteViews(c.packageName, R.layout.widget_words).apply {
-            setImageViewBitmap(R.id.line, b); setViewLayoutMargin(R.id.line, RemoteViews.MARGIN_LEFT, x.toFloat(), COMPLEX_UNIT_PX); setViewLayoutMargin(R.id.line, RemoteViews.MARGIN_TOP, y.toFloat(), COMPLEX_UNIT_PX) })
+    /** The rows of the widget from [from] to [to] with nothing but words, which stay sharp and in place while the scene moves behind them. [draw] uses the widget's own measures. */
+    private fun words(p: Plan, from: Float, to: Float, draw: Canvas.() -> Unit): Bitmap {
+        val y = floor(from).toInt(); return Bitmap.createBitmap(p.width, (min(ceil(to).toInt(), p.height) - y).coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { Canvas(it).apply { translate(0f, -y.toFloat()); draw() } }
     }
 
     private fun RemoteViews.top(p: Plan, inks: LabelInks) {
-        val l = p.layout; val x = l.nameX * l.cell.toFloat(); val from = l.nameY * l.cell.toFloat(); val room = l.nameRoom * l.cell.toFloat(); val f = p.face; val halo = 6 * dp
-        words(x - halo, from - halo, room + 2 * halo, (p.nameSize + 14 + 12) * 1.3f * sp + 2 * dp + 2 * halo) {
+        val l = p.layout; val x = l.nameX * l.cell.toFloat(); val from = l.nameY * l.cell.toFloat(); val room = l.nameRoom * l.cell.toFloat(); val f = p.face
+        setImageViewBitmap(R.id.title, words(p, 0f, from + (p.nameSize + 14 + 12) * 1.3f * sp + 8 * dp) {
             style(p.nameSize, 500, inks.light, inks.sky); var y = put(f.place.name, x, from, room, .8f)
             val small = if (f.small) 13f else 14f; style(small, 400, inks.light, inks.sky); y = put(if (f.small) f.note ?: f.says else f.says, x, y + dp, room, .8f)
             if (!f.small && f.note != null) { style(12f, 400, inks.light, inks.sky); put(f.note, x, y + dp, room) }
-        }
+        })
     }
 
     private fun RemoteViews.bottom(p: Plan, inks: LabelInks) {
-        val l = p.layout; val f = p.face; if (!f.scene.known) return
-        val under = (l.barBase + 4f) * l.cell
-        if (p.row || p.beside) words(0f, under, p.width.toFloat(), 12 * 1.4f * sp) {
-            style(12f, 400, inks.soft); for (h in intArrayOf(0, 6, 12, 18)) put(if (h == 0 && !f.units.clock24) "12 am" else hourName(h, f.units.clock24), (l.barX(h.toDouble()).toInt() - 3f) * l.cell, under, Float.MAX_VALUE) }
-        style(if (p.row) 15f else 13f, 500, inks.light)
-        val from = if (p.row) 61 * dp else if (p.beside) l.w / 2f * l.cell + 5 * dp else l.nameX * l.cell.toFloat(); val to = if (p.row) p.width - 109 * dp else p.width - 15 * dp; val room = to - from
-        val line = f.lines.firstOrNull { pen.measureText(it) <= room } ?: f.lines.lastOrNull() ?: return; val m = pen.fontMetrics; val high = m.descent - m.ascent
-        val y = if (p.row) p.height - 28 * dp - high / 2 else if (p.beside) p.height - 53 * dp - high else under + dp
-        words(from, y, room + 2, high + 2) { put(line, if (p.row) from + (room - pen.measureText(line)) / 2 else from, y, room) }
+        val l = p.layout; val f = p.face; if (!f.scene.known) { setImageViewBitmap(R.id.hours, null); setImageViewBitmap(R.id.between, null); return }
+        val under = (l.barBase + 4f) * l.cell; val x = if (p.beside) l.w / 2f * l.cell + 5 * dp else l.nameX * l.cell.toFloat(); val room = p.width - if (p.row) 170 * dp else x + 15 * dp
+        fun line() { style(if (p.row) 15f else 13f, 500, inks.light) }; line(); val line = f.lines.firstOrNull { pen.measureText(it) <= room } ?: f.lines.lastOrNull().orEmpty(); val high = pen.fontMetrics.let { it.descent - it.ascent }
+        val y = if (p.beside) p.height - 53 * dp - high else under + dp
+        setImageViewBitmap(R.id.hours, words(p, min(under, y), p.height.toFloat()) {
+            if (p.row || p.beside) { style(12f, 400, inks.soft); for (h in intArrayOf(0, 6, 12, 18)) put(if (h == 0 && !f.units.clock24) "12 am" else hourName(h, f.units.clock24), (l.barX(h.toDouble()).toInt() - 3f) * l.cell, under, Float.MAX_VALUE) }
+            if (!p.row) { line(); put(line, x, y, room) }
+        })
+        // Between the buttons, wherever those are.
+        line(); setImageViewBitmap(R.id.between, if (!p.row) null else Bitmap.createBitmap(ceil(min(room, pen.measureText(line))).toInt() + 2, ceil(high).toInt() + 2, Bitmap.Config.ARGB_8888).also { Canvas(it).put(line, 1f, 1f, room) })
     }
 
     private fun style(size: Float, weight: Int, color: Int = 0, edge: Int? = null) = pen.apply {

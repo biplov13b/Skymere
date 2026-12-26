@@ -11,8 +11,8 @@ android {
         applicationId = "com.biplov.skymere"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
         buildConfigField("String", "REPO", "\"biplov13b/Skymere\"")
     }
     buildFeatures { compose = true; buildConfig = true }

@@ -1,19 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The moving picture, the still part with the bars, the way from one hour to another, the words, and the buttons. WidgetPicture fills it in. -->
+<!-- The scene standing still and moving, the part with the bars, the way from one hour to another, the words, and the buttons. WidgetPicture fills it in.
+     The pictures shrink or grow to the widget's true width, since some launchers measure with another density than the app. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_back" android:clipToOutline="true">
+    <ImageView android:id="@+id/still" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitStart" android:importantForAccessibility="no" />
     <ViewFlipper android:id="@+id/moving" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="167" android:importantForAccessibility="noHideDescendants" />
-    <ImageView android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="matrix" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitEnd" android:importantForAccessibility="no" />
     <FrameLayout android:id="@+id/way" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="noHideDescendants" />
-    <FrameLayout android:id="@+id/words" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="noHideDescendants" />
-    <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="48dp" android:layout_gravity="bottom" android:layout_marginLeft="9dp" android:layout_marginRight="9dp" android:layout_marginBottom="4dp" android:orientation="horizontal">
-        <ImageView android:id="@+id/back" style="@style/WidgetButton" android:src="@drawable/widget_previous" android:contentDescription="@string/widget_previous" />
-        <FrameLayout android:id="@+id/between" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <ImageView android:id="@+id/next" style="@style/WidgetButton" android:src="@drawable/widget_next" android:contentDescription="@string/widget_next" />
-        <FrameLayout android:id="@+id/after" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
-            <ImageView android:id="@+id/refresh" style="@style/WidgetButton" android:src="@drawable/widget_refresh" android:contentDescription="@string/widget_refresh" />
-            <ProgressBar android:id="@+id/busy" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
-        </FrameLayout>
+    <ImageView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitStart" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/hours" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitEnd" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_gravity="bottom" android:layout_marginLeft="9dp" android:layout_marginRight="9dp" android:layout_marginBottom="4dp" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/half" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal">
+            <FrameLayout android:id="@+id/back" style="@style/WidgetButton" android:contentDescription="@string/widget_previous">
+                <ImageView android:id="@+id/back_face" style="@style/WidgetFace" android:src="@drawable/widget_previous" />
+            </FrameLayout>
+            <ImageView android:id="@+id/between" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="centerInside" android:importantForAccessibility="no" />
+            <FrameLayout android:id="@+id/next" style="@style/WidgetButton" android:contentDescription="@string/widget_next">
+                <ImageView android:id="@+id/next_face" style="@style/WidgetFace" android:src="@drawable/widget_next" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/after" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <FrameLayout android:id="@+id/refresh" style="@style/WidgetButton" android:contentDescription="@string/widget_refresh">
+                <ImageView android:id="@+id/refresh_face" style="@style/WidgetFace" android:src="@drawable/widget_refresh" />
+                <ProgressBar android:id="@+id/busy" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

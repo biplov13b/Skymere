@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The moving picture with its words and a button in its corner. WidgetPicture fills it in. -->
+<!-- The scene standing still and moving, its words, and a button in the corner. WidgetPicture fills it in. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_back" android:clipToOutline="true">
+    <ImageView android:id="@+id/still" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
     <ViewFlipper android:id="@+id/moving" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="167" android:importantForAccessibility="noHideDescendants" />
-    <FrameLayout android:id="@+id/words" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="noHideDescendants" />
-    <FrameLayout android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="bottom|end">
-        <ImageView android:id="@+id/refresh" style="@style/WidgetButton" android:src="@drawable/widget_refresh" android:padding="16dp" android:background="@drawable/widget_button_small" android:contentDescription="@string/widget_refresh" />
+    <ImageView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitStart" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/refresh" style="@style/WidgetButton" android:layout_gravity="bottom|end" android:contentDescription="@string/widget_refresh">
+        <ImageView android:id="@+id/refresh_face" style="@style/WidgetFace.Small" android:src="@drawable/widget_refresh" />
         <ProgressBar android:id="@+id/busy" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
     </FrameLayout>
 </FrameLayout>

@@ -23,11 +23,23 @@
         <item name="android:windowSplashScreenBackground">@color/night_grey</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_grey</item>
     </style>
-    <!-- A round button 48dp across, with a smaller circle to be seen. -->
+    <!-- Easy to hit, with a smaller face to look at. Its size is not left to the drawable, since some phones ignore insets there. -->
     <style name="WidgetButton">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
-        <item name="android:padding">14dp</item>
+    </style>
+    <style name="WidgetFace">
+        <item name="android:layout_width">38dp</item>
+        <item name="android:layout_height">38dp</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:padding">9dp</item>
         <item name="android:background">@drawable/widget_button</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="WidgetFace.Small">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:padding">7dp</item>
     </style>
 </resources>

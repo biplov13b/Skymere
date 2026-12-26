@@ -2,6 +2,12 @@
 
 Changes that people using the app will notice are listed here.
 
+## v1.0.1
+
+- Widgets fit their true size on phones whose home screen measures them differently, such as Xiaomi phones with HyperOS: nothing is cut off at the edges, and the buttons no longer cover the hours.
+- The scene in a widget no longer goes dark for a moment while it moves.
+- The round widget buttons keep their distance from each other on every phone.
+
 ## v1.0
 
 First public version.

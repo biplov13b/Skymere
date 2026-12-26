@@ -37,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** The home screen widgets: what they show, and what their buttons do. Saves a picture of each. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = PHONE)
@@ -61,8 +62,9 @@ class WidgetTest {
     }
     private fun view(id: Int): View = shadowOf(m).getViewFor(id)
     private fun says(id: Int) = view(id).contentDescription.toString()
-    private fun picture(id: Int, size: SizeF): Bitmap {
-        val d = c.resources.displayMetrics.density; val w = ceil(size.width * d).toInt(); val h = ceil(size.height * d).toInt(); val v = view(id)
+    private fun picture(id: Int, size: SizeF): Bitmap = c.resources.displayMetrics.density.let { d -> picture(id, (size.width * d).roundToInt(), (size.height * d).roundToInt()) }
+    private fun picture(id: Int, w: Int, h: Int): Bitmap {
+        val v = view(id)
         (v.parent as? ViewGroup)?.removeView(v); val home = FrameLayout(c).apply { addView(v, FrameLayout.LayoutParams(w, h)) }
         home.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); home.layout(0, 0, w, h)
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { home.draw(Canvas(it)) }
@@ -147,6 +149,55 @@ class WidgetTest {
         fun part(i: Int) = IntArray(w * h / 2).also { sheet.getPixels(it, 0, w, w * (i % 6), h * (i / 6) + h / 5, w, h / 2) }
         fun apart(a: Int, b: Int): Double { val x = part(a); val y = part(b); return x.indices.sumOf { i -> (0..16 step 8).sumOf { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) } } / x.size.toDouble() }
         val whole = apart(0, 11); println("WAY " + (1..11).map { "%.1f".format(apart(it - 1, it)) } + " of %.1f".format(whole)); assertTrue(whole > 5); for (i in 1..11) assertTrue("no cut at $i", apart(i - 1, i) < whole * .45)
+    }
+    /** Some home screens measure a widget with another density than the app, so its true size differs from the one they tell. Then everything has to shrink or grow together. */
+    @Test fun fitsWhateverSizeItGets() = runBlocking {
+        RuntimeEnvironment.setQualifiers("w422dp-h939dp-port-462dpi"); RuntimeEnvironment.setFontScale(.96f); book.writing = true; val d = c.resources.displayMetrics.density; val town = Place(77, "Nagpur", "Maharashtra", "India", 21.15, 79.09)
+        // HyperOS measures with 2.75 pixels for a dp where the app has 2.8875.
+        for ((name, w, h, by) in listOf(Real("a", 1025, 818, 1.05f), Real("b", 1025, 1106, 1.05f), Real("c", 1025, 1394, 1.05f), Real("narrow", 620, 900, 1.05f), Real("side", 1200, 520, 1.05f), Real("more", 1025, 1106, .93f))) {
+            val told = SizeF(w * by / d, h * by / d); place(1, town, told); Widgets.draw(c, listOf(1), quick = true); val whole = picture(1, told); val real = picture(1, w, h); save("fit-$name", real)
+            val same = Bitmap.createScaledBitmap(whole, w, h, true); val off = apart(real, same); println("FIT $name %.2f".format(off)); fits += name to off
+        }
+        for ((name, off) in fits) assertTrue("$name is off by $off", off < 6)
+        // While somebody still pulls at its edge, the old pictures are shown in the new size: the sky stays above, the bars stay with the buttons, and ground fills the rest.
+        place(1, town, SizeF(1025 * 1.05f / d, 818 * 1.05f / d)); Widgets.draw(c, listOf(1), quick = true); val pulled = picture(1, 1025, 1394); save("fit-pulled", pulled); val ground = pulled.getPixel(5, 1300); val gap = pulled.getPixel(5, 800)
+        // The pictures keep fewer shades than the ground behind them, so a step or two is the same colour.
+        for (shift in intArrayOf(0, 8, 16)) assertEquals((ground shr shift and 255).toFloat(), (gap shr shift and 255).toFloat(), 4f); assertNotEquals(c.getColor(R.color.night), gap)
+        place(1, town, SizeF(1025 / d, 1106 / d)); Widgets.draw(c, listOf(1), quick = true); picture(1, 1025, 1106)
+        val next = part<View>(R.id.next); val again = part<View>(R.id.refresh); fun left(v: View): Int = v.left + ((v.parent as? View)?.takeIf { it.id != android.R.id.background }?.let { left(it) } ?: 0)
+        assertTrue("room between the buttons", left(disc(again)) - left(disc(next)) - disc(next).width >= 9 * d)
+    }
+    private data class Real(val name: String, val w: Int, val h: Int, val by: Float); private val fits = ArrayList<Pair<String, Double>>()
+    /** The part of a button that can be seen. */
+    private fun disc(v: View): View = (v as? ViewGroup)?.getChildAt(0) ?: v
+    /** How different two pictures are, from 0 to 255, seen from a little further away so that single dots do not count. */
+    private fun apart(a: Bitmap, b: Bitmap): Double {
+        val n = 8; val w = a.width / n; val h = a.height / n; fun soft(x: Bitmap) = IntArray(w * h).also { Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(x, w * 2, h * 2, true), w, h, true).getPixels(it, 0, w, 0, 0, w, h) }
+        val x = soft(a); val y = soft(b); return x.indices.sumOf { i -> (0..16 step 8).sumOf { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) } } / (3.0 * x.size)
+    }
+    /** Android refuses a widget whose pictures take more than six bytes for every pixel of the screen. */
+    @Test fun staysBelowTheMemoryAWidgetMayTake() = runBlocking {
+        for ((phone, font) in listOf("w360dp-h800dp-port-xhdpi" to 1f, "w360dp-h800dp-port-xhdpi" to 2f, "w411dp-h914dp-port-420dpi" to 1f, "w411dp-h914dp-port-420dpi" to 2f, "w422dp-h939dp-port-462dpi" to 1f, "w800dp-h1280dp-port-xhdpi" to 2f)) {
+            RuntimeEnvironment.setQualifiers(phone); RuntimeEnvironment.setFontScale(font); val screen = c.resources.displayMetrics; val most = 6L * screen.widthPixels * screen.heightPixels; val d = screen.density
+            val wide = screen.widthPixels / d; val high = screen.heightPixels / d
+            for ((name, by) in listOf("half" to .5f, "most" to .85f)) {
+                place(1, mumbai, SizeF(wide * .94f, high * by), SizeF(high * .85f, wide * by * .9f)); Widgets.draw(c, listOf(1)); val still = memory(1); Widgets.step(c, 1, 1); val way = memory(1)
+                println("MEMORY $phone x$font $name %.0f%% then %.0f%%".format(still * 100.0 / most, way * 100.0 / most)); assertTrue("$phone x$font $name: $still, $way of $most", maxOf(still, way) < most * .95)
+            }
+        }
+    }
+    /** What the pictures of a widget weigh, as Android counts them. */
+    private fun memory(id: Int): Int {
+        fun Any.part(name: String): Any = generateSequence<Class<*>>(javaClass) { it.superclass }.firstNotNullOf { k -> k.declaredFields.firstOrNull { it.name == name } }.apply { isAccessible = true }.get(this)!!
+        val all = shadowOf(m).part("widgetInfos"); val info = if (all is Map<*, *>) all[id]!! else (all as android.util.SparseArray<*>)[id]; return info.part("lastRemoteViews").let { it.javaClass.getMethod("estimateMemoryUsage").invoke(it) as Int }
+    }
+    /** On some home screens a picture of the round has its turn before it was laid out. The scene must not go dark for that moment. */
+    @Test fun theSceneNeverGoesDark() = runBlocking {
+        for (small in listOf(false, true)) {
+            val s = if (small) SizeF(276f, 102f) else SizeF(203f, 338f); place(1, mumbai, s, small = small); Widgets.draw(c, listOf(1)); val shown = picture(1, s); val home = view(1).parent as FrameLayout; val round = part<ViewFlipper>(R.id.moving); assertTrue(round.childCount >= 5)
+            val x = shown.width / 2; val y = shown.height / 3; val sky = shown.getPixel(x, y); assertNotEquals(c.getColor(R.color.night), sky)
+            repeat(round.childCount) { round.showNext(); home.draw(Canvas(shown.apply { eraseColor(0) })); assertEquals("picture ${round.displayedChild}, small $small", sky, shown.getPixel(x, y)) }
+        }
     }
     @Test fun aTapAsksForNewWeather() = runBlocking {
         val s = SizeF(203f, 338f); place(1, mumbai, s, age = 5 * 3_600_000L); place(2, mumbai, SizeF(276f, 102f), small = true); store.save(mumbai.id, read("mumbai"), now - 5 * 3_600_000L)
