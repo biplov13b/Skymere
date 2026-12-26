@@ -10,6 +10,12 @@ class SceneTest {
     private val lake = Sample.places[0]
     private fun motion(hour: Double = 12.0, place: ScenePlace = lake) = SceneMotion(place, hour).also { it.step(.016) }
     private fun SceneMotion.run(seconds: Double) { repeat((seconds / .008 + .5).toInt()) { step(.008) } }
+    /** Rain is felt where it begins, from whichever side the finger comes. */
+    @Test fun rainBeginsFromEitherSide() {
+        val d = Day(List(25) { Hour(20, if (it in 10..12) Sky.RAIN else if (it == 13) Sky.STORM else if (it == 20) Sky.SNOW else Sky.CLOUDY) })
+        assertTrue(d.turnsWet(9, 10)); assertTrue("a quick finger", d.turnsWet(5, 16)); assertTrue("coming back", d.turnsWet(14, 13)); assertTrue(d.turnsWet(19, 20)); assertTrue(d.turnsWet(24, 0))
+        assertFalse("rain that ends", d.turnsWet(13, 14)); assertFalse("rain that ends, coming back", d.turnsWet(10, 9)); assertFalse("still raining", d.turnsWet(10, 13)); assertFalse(d.turnsWet(1, 8)); assertFalse(d.turnsWet(8, 1)); assertFalse(d.turnsWet(7, 7))
+    }
     @Test fun theTemperatureDissolvesUnderAMenu() {
         val l = phone(); val m = SceneMotion(Sample.places[0], 12.0); m.run(1.0)
         fun digits() = overlay(l, m).let { o -> (l.digitsY until l.digitsY + 60).sumOf { y -> (l.digitsLeft until l.digitsRight).count { x -> o[(y * l.w + x) * 4 + 3] > 0 } } }

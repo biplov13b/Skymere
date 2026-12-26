@@ -114,7 +114,7 @@ fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Floa
         val p = model.places.firstOrNull { it.id == lifted } ?: return; val to = model.places.indexOfFirst { it.id == other.key }
         // Keeps the list still when the row at its top is one of the two.
         if (own.index == list.firstVisibleItemIndex || other.index == list.firstVisibleItemIndex) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
-        model.moveTo(p, to); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        model.moveTo(p, to); if (model.settings.ticks) view.tick()
     }
     fun drop() {
         val id = lifted ?: return
@@ -151,7 +151,7 @@ fun CityMenu(model: WeatherModel, inks: Inks4, open: Boolean, unfold: () -> Floa
                             val own = row(p.id) ?: return@graphicsLayer; val area = list.layoutInfo
                             translationY = top.coerceIn(area.viewportStartOffset.toFloat(), maxOf(area.viewportStartOffset, area.viewportEndOffset - own.size).toFloat()) - own.offset
                         } else Modifier.animateItem(), if (onEdit == null) Modifier else Modifier.pointerInput(p.id) {
-                            detectDragGesturesAfterLongPress({ focus.clearFocus(); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); lift(p); onEdit(true) }, ::drop, ::drop) { e, d -> e.consume(); pull(d.y) }
+                            detectDragGesturesAfterLongPress({ focus.clearFocus(); if (model.settings.ticks) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); lift(p); onEdit(true) }, ::drop, ::drop) { e, d -> e.consume(); pull(d.y) }
                         }, Modifier.pointerInput(p.id) { detectDragGestures({ lift(p) }, ::drop, ::drop) { e, d -> e.consume(); pull(d.y) } }, { model.remove(p) }) { if (!editing) { focus.clearFocus(); onOpen(p) } }
                     }
                     else when (f) {

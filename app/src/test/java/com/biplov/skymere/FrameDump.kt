@@ -24,7 +24,13 @@ internal val REAL = listOf(
     Real("Yakutsk", "Sakha", "Russia", 235600, Facts(100, 220, 0, 260, -38, 20)), Real("Kyoto", "Kyoto", "Japan", 1459640, Facts(50, 850, 0, 1500, 5, 29)),
     Real("Omaha", "Nebraska", "United States", 486051, Facts(320, 390, 0, 780, -4, 26)), Real("Chiang Mai", "Chiang Mai", "Thailand", 200952, Facts(310, 1500, 0, 1150, 21, 29)),
     Real("Marrakesh", "Marrakesh-Safi", "Morocco", 839296, Facts(460, 700, 0, 210, 12, 30)), Real("Bergen", "Vestland", "Norway", 213585, Facts(12, 640, 5, 2600, 2, 16)),
-    Real("Lyon", "Auvergne-Rhone-Alpes", "France", 522969, Facts(170, 330, 0, 830, 4, 23)), Real("Maun", "North West", "Botswana", 55784, Facts(940, 950, 0, 450, 17, 28)))
+    Real("Lyon", "Auvergne-Rhone-Alpes", "France", 522969, Facts(170, 330, 0, 830, 4, 23)), Real("Maun", "North West", "Botswana", 55784, Facts(940, 950, 0, 450, 17, 28)),
+    Real("Amritsar", "Punjab", "India", 1132383, Facts(234, 245, 0, 1161, 12, 32)), Real("Kolkata", "West Bengal", "India", 4631392, Facts(11, 11, 2, 1858, 21, 31)),
+    Real("Puri", "Odisha", "India", 200564, Facts(8, 9, 10, 1477, 21, 30)), Real("Jorhat", "Assam", "India", 153889, Facts(91, 139, 0, 3491, 17, 29)),
+    Real("Ahmedabad", "Gujarat", "India", 5570585, Facts(53, 82, 0, 946, 22, 34)), Real("Bhuj", "Gujarat", "India", 188236, Facts(105, 245, 0, 548, 19, 31)),
+    Real("Shimla", "Himachal Pradesh", "India", 169578, Facts(2132, 2252, 0, 1430, 5, 19)), Real("Udaipur", "Rajasthan", "India", 451100, Facts(585, 878, 0, 941, 18, 33)),
+    Real("Imphal", "Manipur", "India", 268243, Facts(780, 1297, 0, 1272, 14, 25)), Real("Kakinada", "Andhra Pradesh", "India", 443028, Facts(6, 47, 5, 1245, 23, 30)),
+    Real("Patna", "Bihar", "India", 1684222, Facts(55, 59, 0, 1030, 16, 31)), Real("Kochi", "Kerala", "India", 604696, Facts(7, 101, 11, 2951, 25, 28)))
 
 /** Saves the inputs of many frames, so they can be drawn with the app's own shaders on a computer. */
 class FrameDump {

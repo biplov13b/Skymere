@@ -89,7 +89,9 @@ fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Bool
         if (credits) Page("Licenses and privacy", inks, rememberScrollState(), { credits = false }) { Credits(inks) }
         else Page("Settings", inks, scroll, onClose) {
             if (updates != null && news) News(updates, inks)
-            Label("Look", inks); Card(inks) { Flip(GREY, GREY_SAYS, model.settings.grey, inks) { model.choose(model.settings.copy(grey = it)) } }
+            Label("Look and feel", inks); Card(inks) {
+                Flip(GREY, GREY_SAYS, model.settings.grey, inks) { model.choose(model.settings.copy(grey = it)) }; Divide(inks)
+                Flip("Vibration", "A tick for every hour you drag past, firmer where rain or snow begins", model.settings.ticks, inks) { model.choose(model.settings.copy(ticks = it)) } }
             Label("Units", inks); Units(model, inks)
             if (updates != null) { Label("Updates", inks); Card(inks) {
                 Flip("Look for new versions", "Once a day, on GitHub", model.settings.updates, inks) { model.choose(model.settings.copy(updates = it)); if (it) updates.daily() } } }

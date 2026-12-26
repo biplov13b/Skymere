@@ -32,15 +32,16 @@ data class Units(val fahrenheit: Boolean = false, val clock24: Boolean = false, 
 data class Settings(val fahrenheit: Boolean? = null, val clock24: Boolean? = null, val wind: Wind? = null, val inches: Boolean? = null, val miles: Boolean? = null,
                     /** Looks for a new version of the app once a day. */ val updates: Boolean = true,
                     /** Everything in greys. */ val grey: Boolean = false,
+                    /** Vibrates a little at every hour that is dragged past, and when a city is moved. */ val ticks: Boolean = true,
                     /** Has been through the welcome page. */ val welcomed: Boolean = false) {
     fun units(phone: Units) = Units(fahrenheit ?: phone.fahrenheit, clock24 ?: phone.clock24, wind ?: phone.wind, inches ?: phone.inches, miles ?: phone.miles)
 
-    fun toJson(): String = JSONObject().put("fahrenheit", fahrenheit).put("clock24", clock24).put("wind", wind?.name).put("inches", inches).put("miles", miles).put("updates", updates).put("grey", grey).put("welcomed", welcomed).toString()
+    fun toJson(): String = JSONObject().put("fahrenheit", fahrenheit).put("clock24", clock24).put("wind", wind?.name).put("inches", inches).put("miles", miles).put("updates", updates).put("grey", grey).put("ticks", ticks).put("welcomed", welcomed).toString()
     companion object {
         /** Anything unreadable is as if it had never been chosen. */
         fun of(text: String): Settings = try {
             val o = JSONObject(text); fun flag(k: String) = o.opt(k) as? Boolean
-            Settings(flag("fahrenheit"), flag("clock24"), Wind.entries.firstOrNull { it.name == o.opt("wind") }, flag("inches"), flag("miles"), flag("updates") ?: true, flag("grey") ?: false, flag("welcomed") ?: false)
+            Settings(flag("fahrenheit"), flag("clock24"), Wind.entries.firstOrNull { it.name == o.opt("wind") }, flag("inches"), flag("miles"), flag("updates") ?: true, flag("grey") ?: false, flag("ticks") ?: true, flag("welcomed") ?: false)
         } catch (e: JSONException) { Settings() }
     }
 }

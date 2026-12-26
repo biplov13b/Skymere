@@ -14,7 +14,7 @@ typealias P2 = Pair<Double, Double>
 internal infix fun Number.at(y: Number): P2 = toDouble() to y.toDouble()
 
 /** Draws in landmark units: x runs from the landmark at [cx], y runs up from the waterline [hy], both times [u]. */
-class Brush(val map: ArtMap, val hy: Int, val gy: Int, val u: Double, val cx: Double, val r: Rng, val noise: Noise, val simple: Boolean) {
+class Brush(val map: ArtMap, var hy: Int, val gy: Int, val u: Double, val cx: Double, val r: Rng, val noise: Noise, val simple: Boolean) {
     val w = map.w
     val h = map.h
     val small = h < 100

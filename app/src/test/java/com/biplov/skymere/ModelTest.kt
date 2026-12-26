@@ -109,10 +109,11 @@ class ModelTest {
     @Test fun everyLookCanBeDrawn() {
         val kinds = HashSet<Any?>(); val l = com.biplov.skymere.scene.SceneLayout.of(1080, 2400, 2.625f); val side = com.biplov.skymere.scene.SceneLayout.of(2400, 1080, 2.625f)
         for ((i, q) in REAL.withIndex()) for (n in 0..2) {
-            val look = com.biplov.skymere.art.Look.of(i * 31 + n * 977, q.country, q.region, q.people, q.facts) ?: continue; kinds.add(listOf(look.ground, look.main, look.second, look.front)); assertEquals(look, com.biplov.skymere.art.Look.of(i * 31 + n * 977, q.country, q.region, q.people, q.facts))
-            for (w in listOf(l, side)) assertArrayEquals(com.biplov.skymere.art.drawLand(w, look.seed, look).rgba, com.biplov.skymere.art.drawLand(w, look.seed, look).rgba)
+            val look = com.biplov.skymere.art.Look.of(i * 31 + n * 977, q.country, q.region, q.people, q.facts) ?: continue; kinds.add(listOf(look.ground, look.main, look.second, look.front, look.homes, look.field, look.raised, look.spit)); assertEquals(look, com.biplov.skymere.art.Look.of(i * 31 + n * 977, q.country, q.region, q.people, q.facts))
+            for (w in listOf(l, side, com.biplov.skymere.scene.SceneLayout.small(735, 268, 2.625f), com.biplov.skymere.scene.SceneLayout.of(1080, 900, 2.625f, widget = true))) assertArrayEquals(com.biplov.skymere.art.drawLand(w, look.seed, look).rgba, com.biplov.skymere.art.drawLand(w, look.seed, look).rgba)
         }
         val seen = kinds.filterNotNull().flatMap { it as List<*> }.toSet(); for (p in com.biplov.skymere.art.Piece.entries) assertTrue("$p never appears", p in seen); for (g in com.biplov.skymere.art.Ground.entries) assertTrue("$g never appears", g in seen)
+        for (h in com.biplov.skymere.art.Homes.entries + com.biplov.skymere.art.Field.entries + listOf(true, -1, 0, 1)) assertTrue("$h never appears", h in seen)
     }
 
     /** Air quality has a service of its own: it may fail quietly, is asked for the open city only, and is kept for later. */

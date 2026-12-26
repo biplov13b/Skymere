@@ -56,6 +56,16 @@ class SettingsDump : ScreenTest() {
         tap(ui.onNode(hasClickLabel("Choose a city"))); assertEquals(0, coloured("grey-menu")); a.onBackPressedDispatcher.onBackPressed(); settle(); ui.onRoot().performTouchInput { swipeUp() }; settle(); assertEquals(0, coloured("grey-week"))
         tap(gear); tap(ui.onNodeWithText("Black and white")); assertFalse(m.settings.grey); settle(); assertTrue(coloured("grey-after") > 1000)
     }
+    private fun composeView(v: android.view.View): android.view.View? = if (v.javaClass.simpleName == "AndroidComposeView") v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { composeView(g.getChildAt(it)) } }
+
+    /** Every hour the finger reaches can be felt, until that is switched off. */
+    @Test fun hoursCanBeFelt() {
+        val m = model(1); val a = app(m, open = false); settle(); val view = composeView(a.window.decorView)!!
+        fun felt(from: Float, to: Float): Int { val shadow = org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowView>(view); org.robolectric.util.ReflectionHelpers.setField(shadow, "hapticFeedbackPerformed", -1)
+            ui.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * from, height * .5f)); for (i in 1..20) moveTo(androidx.compose.ui.geometry.Offset(width * (from + (to - from) * i / 20), height * .5f)); up() }; settle(); return shadow.lastHapticFeedbackPerformed() }
+        assertEquals("a finger that stays on its hour", -1, felt(.5f, .5f)); assertTrue("an hour goes by", felt(.2f, .8f) in listOf(android.view.HapticFeedbackConstants.SEGMENT_TICK, android.view.HapticFeedbackConstants.VIRTUAL_KEY))
+        tap(gear); save("settings-feel", a); tap(ui.onNodeWithText("Vibration")); assertFalse(m.settings.ticks); a.onBackPressedDispatcher.onBackPressed(); settle(); assertEquals("switched off", -1, felt(.8f, .2f))
+    }
     @Test fun nothingBehindTheSettingsAnswersToTouch() { val m = model(3); app(m, open = false); settle(); tap(gear); ui.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, bottom - 8)) }; settle(); isOpen(true); ui.onAllNodes(hasClickLabel("Choose a city")).assertCountEquals(0) }
     /** It stands beside the open menu and leads on from there. The arrow next to it still belongs to the name. */
     @Test fun theGearWorksWhileTheMenuIsOpen() {

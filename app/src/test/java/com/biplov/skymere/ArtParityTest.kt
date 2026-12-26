@@ -8,11 +8,11 @@ import org.junit.Test
 import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 
-/** The cities must match the mock-up the user approved, cell for cell. */
+/** The cities must be drawn like the saved pictures, cell for cell. */
 class ArtParityTest {
     private fun res(n: String) = javaClass.getResourceAsStream("/art/$n")!!
 
-    @Test fun citiesMatchMockup() {
+    @Test fun citiesMatchSavedPictures() {
         val bad = StringBuilder(); var seen = 0
         for (line in res("index.txt").bufferedReader().readLines()) {
             val f = line.split(' '); val w = f[2].toInt(); val h = f[3].toInt(); val city = City.of(f[0].toInt()) ?: continue

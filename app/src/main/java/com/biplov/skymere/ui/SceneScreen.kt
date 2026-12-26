@@ -2,8 +2,10 @@ package com.biplov.skymere.ui
 
 import java.util.Locale
 import androidx.compose.ui.Alignment
+import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -166,7 +168,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         val back by rememberUpdatedState(week.choose); LaunchedEffect(held, moves, lift?.open, open, chosen) { if (!held && lift?.open == false && !open) { delay(rest); back(0); motion.glideTo(present) } } }
 
     var current by remember { mutableStateOf<SceneLayout?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().then(current?.takeIf { shown.known }?.let { l -> Modifier.dragScene(motion, l, lift, { held = it; moves++ }) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } } ?: Modifier)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(current?.takeIf { shown.known }?.let { l -> Modifier.dragScene(motion, l, lift, { held = it; moves++ }) { if (model.settings.ticks) view.tick(firm = it) } } ?: Modifier)) {
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val insets = with(density) { Insets(safe.getLeft(this, direction), safe.getTop(this), safe.getRight(this, direction), safe.getBottom(this)) }
         val measurer = rememberTextMeasurer()
@@ -279,11 +281,15 @@ internal fun Gear(high: () -> Int, veil: () -> Float, light: Color, dark: Color,
 }
 private fun tonesOf(m: SceneMotion) = Tones.of(m.palette())
 
+/** A light tick to be felt, or a [firm] one. Phones with touch feedback turned off stay still. */
+internal fun View.tick(firm: Boolean = false) { performHapticFeedback(if (firm) HapticFeedbackConstants.VIRTUAL_KEY else if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK) }
+
 /**
  * Drags the day sideways and the week up. With the week open a tap brings the scene back. On the bars the marker comes to the finger at once; elsewhere the finger must first move.
  * A finger that then goes up from the bars wanted the week after all, and the hour goes back to where it was.
+ * [tick] is called at every hour the finger reaches, firmly where rain or snow begins.
  */
-private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?, hold: (Boolean) -> Unit, tick: () -> Unit) = pointerInput(l, lift) {
+private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?, hold: (Boolean) -> Unit, tick: (firm: Boolean) -> Unit) = pointerInput(l, lift) {
     val slop = 8.dp.toPx(); val arrow = l.barBase * l.cell + ((if (l.wide) ARROW_TOP_WIDE else ARROW_TOP) - 6.dp).toPx()
     awaitEachGesture {
         val down = awaitFirstDown(); val at = lift?.at ?: 0f
@@ -293,7 +299,7 @@ private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?,
         fun follow(x: Float) {
             if (!held) hold(true); held = true; motion.drag(l.hourAt(x))
             val h = motion.target.roundToInt().coerceIn(0, motion.day.last)
-            if (h != ticked) { tick(); ticked = h }
+            if (h != ticked) { tick(motion.day.turnsWet(ticked, h)); ticked = h }
         }
         speed.addPosition(down.uptimeMillis, down.position); if (at > 0f && at < 1f) { lift?.hold(); lifting = true }
         if (onBars) follow(down.position.x)

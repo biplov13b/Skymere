@@ -79,7 +79,7 @@ class DataTest {
         assertEquals(at(34.165, 77.584).seed, at(34.165, 77.584).seed); assertTrue(at(-33.9, -70.7).seed >= 1000)
     }
 
-    @Test fun searchOffersNamesakesAndHandMadeCities() {
+    @Test fun searchOffersNamesakesAndOtherNames() {
         val leh = Service { real("leh") }.search("Leh"); assertEquals(listOf("Le Havre", "Leh"), leh.take(2).map { it.name }); assertEquals("Ladakh, India", leh[1].where)
         val none = Service { real("none") }
         assertEquals(emptyList<Place>(), none.search("qzxqzx")); assertEquals(listOf("Bangalore"), none.search("bengal").map { it.name }); assertEquals("Mumbai", none.search("Bombay").single().name); assertEquals("Kawaguchiko", none.search("kawag").single().name)
@@ -150,7 +150,7 @@ class DataTest {
         assertEquals(c.sunrise, d.sunrise, 0.0); assertSame(c, f.day(1)); assertSame(d, f.day(1, true))
     }
     @Test fun settingsFollowThePhoneUntilChosen() {
-        val phone = Units(true, true, Wind.MPH, true, true); assertEquals(phone, Settings().units(phone)); val s = Settings(fahrenheit = false, wind = Wind.KNOTS, updates = false)
+        val phone = Units(true, true, Wind.MPH, true, true); assertEquals(phone, Settings().units(phone)); val s = Settings(fahrenheit = false, wind = Wind.KNOTS, updates = false, ticks = false)
         assertEquals(Units(false, true, Wind.KNOTS, true, true), s.units(phone)); assertEquals(s, Settings.of(s.toJson())); assertEquals(Settings(), Settings.of(Settings().toJson()))
         for (t in listOf("", "[]", "{\"wind\":\"WARP\",\"fahrenheit\":\"yes\"}", "{\"pl")) assertEquals(t, Settings(), Settings.of(t))
         val dir = Files.createTempDirectory("lake").toFile(); val store = Store(dir); assertEquals(Settings(), store.settings()); store.save(s); assertEquals(s, Store(dir).settings()); dir.deleteRecursively()

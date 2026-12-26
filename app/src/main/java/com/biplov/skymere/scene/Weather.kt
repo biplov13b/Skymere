@@ -20,7 +20,7 @@ private val SCREEN = DoubleArray(64) { i ->
 }
 fun screen(x: Int, y: Int) = SCREEN[(y and 7) * 8 + (x and 7)]
 
-enum class Sky { CLEAR, PARTLY_CLOUDY, CLOUDY, RAIN, STORM, SNOW, WIND, FOG }
+enum class Sky { CLEAR, PARTLY_CLOUDY, CLOUDY, RAIN, STORM, SNOW, WIND, FOG; val wet get() = this == RAIN || this == STORM || this == SNOW }
 
 /** One hour of a forecast. [strength] runs 0 to 1: a drizzle is rain at .35, a downpour rain at 1. */
 class Hour(val temp: Int, val sky: Sky = Sky.CLEAR, val strength: Double = if (sky == Sky.RAIN || sky == Sky.SNOW) .75 else 1.0, val freezing: Boolean = false)
@@ -128,6 +128,8 @@ class Day(val hours: List<Hour>, sunrise: Double = SUNRISE, sunset: Double = SUN
     /** Weather arrives a little after the hour turns, then quickly. */
     fun levels(h: Double): Levels { val a = from(h); return each[a].to(each[min(last, a + 1)], smooth(.25, 1.0, (h - a).coerceIn(0.0, 1.0))) }
     fun rise(i: Int) = (hours[i].temp - low) / range * 12.04
+    /** True when dry weather turns to rain or snow somewhere on the way from one hour to another, forwards or backwards. */
+    fun turnsWet(from: Int, to: Int) = (if (to > from) from until to else from downTo to + 1).any { val next = if (to > from) it + 1 else it - 1; !hours[it].sky.wet && hours[next].sky.wet }
 
     /** A couple of hours of snow whiten everything, and it stays for the day. */
     fun settled(h: Double): Double {
