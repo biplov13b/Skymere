@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -35,6 +37,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -44,14 +47,17 @@ import kotlin.math.roundToInt
 class WidgetTest {
     private val c: Application get() = RuntimeEnvironment.getApplication()
     private val m get() = AppWidgetManager.getInstance(c); private val store get() = Store(File(c.filesDir, "weather")); private val book = BookPainter()
-    private var asked = ArrayList<String>(); private var fail: Trouble? = null; private var now = NOW
+    private var asked = ArrayList<String>(); private var fail: Trouble? = null; private var now = NOW; private var failures = Int.MAX_VALUE
 
     @Before fun start() {
         Widgets.painterFor = { book }; Widgets.clock = { now }
-        Widgets.service = Service { u -> fail?.let { throw ServiceException(it) }; asked += u; if ("forecast" in u) read("mumbai") else throw ServiceException(Trouble.FAULT) }
-        for (k in listOf(LargeWidget::class.java, SmallWidget::class.java)) shadowOf(m).addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(c, k) })
+        Widgets.service = Service { u -> fail?.let { if (failures-- > 0) throw ServiceException(it) }; asked += u; if ("forecast" in u) read("mumbai") else throw ServiceException(Trouble.FAULT) }
+        connection(true); for (k in listOf(LargeWidget::class.java, SmallWidget::class.java)) shadowOf(m).addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(c, k) })
     }
     @After fun end() { Widgets.forget(c, setOf(1, 2)); runBlocking { Widgets.rest() }; RuntimeEnvironment.setFontScale(1f) }
+
+    private fun connection(on: Boolean) = c.getSystemService(ConnectivityManager::class.java).let { m -> for (n in m.allNetworks) shadowOf(m).setNetworkCapabilities(n, ShadowNetworkCapabilities.newInstance().also { if (on) shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }) }
+    private fun until(what: String, ms: Long, ok: () -> Boolean) { val by = System.currentTimeMillis() + ms; while (!ok() && System.currentTimeMillis() < by) Thread.sleep(10); assertTrue(what, ok()) }
 
     private val mumbai = FAMOUS[0].place
     /** Puts a widget on the home screen. */
@@ -109,6 +115,37 @@ class WidgetTest {
         val f = view(1).findViewById<ViewFlipper>(R.id.moving); assertEquals("two seconds of pictures", 12, f.childCount)
     }
 
+    /** Google's home screen tells a size for each of the four ways to turn the phone. The scene moves in all of them, however large the widget is. */
+    @Test fun movesAtEverySize() = runBlocking {
+        val round = { view(1).findViewById<ViewFlipper>(R.id.moving).childCount }
+        for (phone in listOf("w411dp-h914dp-port-420dpi", "w360dp-h800dp-port-xhdpi", "w448dp-h997dp-port-480dpi", "w800dp-h1280dp-port-xhdpi")) {
+            RuntimeEnvironment.setQualifiers(phone); val screen = c.resources.displayMetrics; val most = 6L * screen.widthPixels * screen.heightPixels; val k = screen.widthPixels / screen.density / 411
+            for ((n, w, h) in listOf(Triple("3x3", 219f, 317f), Triple("4x3", 298f, 317f), Triple("5x2", 377f, 200f), Triple("5x3", 377f, 317f), Triple("5x4", 377f, 430f), Triple("5x5", 377f, 545f))) {
+                place(1, FAMOUS[7].place, SizeF(w * k, h), SizeF(w * k * 1.9f, h * .55f), SizeF(w * k, h - 9), SizeF(w * k * 1.9f - 5, h * .55f)); Widgets.draw(c, listOf(1)); val count = round(); val weighs = memory(1)
+                println("ROUND $phone $n $count pictures, %.0f%%".format(weighs * 100.0 / most)); assertTrue("$phone $n: $count pictures", count >= if ("w411" in phone) 8 else 5); assertTrue("$phone $n: $weighs of $most", weighs < most * .95)
+            }
+        }
+    }
+    /** The smaller pictures of a large widget show the same as the sharp one, in the same place. */
+    @Test fun largeWidgetsMoveInPlace() = runBlocking {
+        RuntimeEnvironment.setQualifiers("w411dp-h914dp-port-420dpi"); book.writing = true
+        for ((n, w, h) in listOf(Triple("4x3", 298f, 317f), Triple("5x3", 377f, 317f), Triple("5x5", 377f, 545f), Triple("low", 349f, 545f))) {
+            if (n == "low") RuntimeEnvironment.setQualifiers("w360dp-h800dp-port-xhdpi"); val s = SizeF(w, h); place(1, FAMOUS[7].place, s, SizeF(w * 1.9f, h * .55f)); Widgets.draw(c, listOf(1), quick = true); val still = picture(1, s); save("round-$n-still", still)
+            Widgets.draw(c, listOf(1)); val moving = picture(1, s); save("round-$n", moving); val off = apart(still, moving); println("ROUND $n is off by %.2f".format(off)); assertTrue("$n is off by $off", off < if (n == "low") 8 else 4) // the water has moved, and a small screen gets softer pictures
+        }
+    }
+    /** In a low picture a large temperature would cover the landmark. */
+    @Test fun theTemperatureLeavesTheLandmarkFree() {
+        fun scale(w: Float, h: Float) = com.biplov.skymere.scene.SceneLayout.of((w * 2.625f).roundToInt(), (h * 2.625f).roundToInt(), 2.625f, nameWidth = 200, widget = true).digitScale
+        assertEquals(1.0, scale(219f, 317f), 0.0); assertEquals(.68, scale(298f, 317f), 0.0); assertEquals(1.0, scale(298f, 430f), 0.0); assertEquals(1.0, scale(377f, 545f), 0.0)
+    }
+    /** Somebody pulls at the edge: every size is shown at once, and the scene moves again at the last one. */
+    @Test fun aNewSizeIsShownAtOnce() = runBlocking {
+        val round = { view(1).findViewById<ViewFlipper>(R.id.moving) }; place(1, mumbai, SizeF(203f, 338f)); Widgets.draw(c, listOf(1)); assertEquals(12, round().childCount)
+        for (w in listOf(276f, 349f)) { m.updateAppWidgetOptions(1, Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(SizeF(w, 338f))) }); Widgets.resize(c, 1); assertEquals(1, round().childCount); picture(1, SizeF(w, 338f)) }
+        until("moving again", 3000) { round().childCount >= 8 }; val last = round().getChildAt(0); Thread.sleep(700); assertSame("drawn once", last, round().getChildAt(0))
+    }
+
     @Test fun buttonsChangeTheHourAndTheHourComesBack() = runBlocking {
         val s = SizeF(203f, 338f); place(1, mumbai, s); Widgets.draw(c, listOf(1)); val before = says(1)
         Widgets.step(c, 1, 1); val next = says(1); assertNotEquals(before, next); Widgets.step(c, 1, -1); assertEquals(before, says(1)); Widgets.step(c, 1, -1); assertNotEquals(before, says(1))
@@ -120,7 +157,6 @@ class WidgetTest {
     @Test fun theWayToAnotherHourIsSmooth() = runBlocking {
         val s = SizeF(203f, 338f); place(1, mumbai, s); Widgets.draw(c, listOf(1)); val before = says(1); val round = part<ViewFlipper>(R.id.moving).childCount; assertTrue(round >= 5); assertEquals(0, part<ViewGroup>(R.id.way).childCount)
         fun way() = part<ViewGroup>(R.id.way).getChildAt(0) as? ViewGroup
-        fun until(what: String, ms: Long, ok: () -> Boolean) { val by = System.currentTimeMillis() + ms; while (!ok() && System.currentTimeMillis() < by) Thread.sleep(10); assertTrue(what, ok()) }
         Widgets.step(c, 1, 1); val next = says(1); assertNotEquals(before, next); assertEquals(6, way()!!.childCount)
         val a = way()!!.layoutAnimation; assertEquals(android.view.animation.LayoutAnimationController.ORDER_REVERSE, a.order); assertEquals(1f, a.delay); assertEquals(70, a.animation.duration); assertTrue(a.animation.fillAfter)
         until("moving again at the new hour", 1500) { way() == null && part<ViewFlipper>(R.id.moving).childCount == round }; assertEquals(next, says(1))
@@ -205,6 +241,25 @@ class WidgetTest {
         Widgets.refresh(c, 1); assertEquals(View.VISIBLE, view(1).findViewById<View>(R.id.busy).visibility); val jobs = c.getSystemService(JobScheduler::class.java); assertEquals(1, jobs.allPendingJobs.size)
         Widgets.fetch(c, 1); assertFalse("ago" in says(1)); assertFalse("the same city elsewhere", "ago" in says(2)); assertEquals(View.GONE, view(1).findViewById<View>(R.id.busy).visibility)
         fail = Trouble.UNREACHABLE; Widgets.fetch(c, 1); assertTrue(says(1), "No connection" in says(1))
+    }
+    /** Android only promises a connection to work that asks for one, and lets nothing else go online while the app is away. */
+    @Test fun theWorkAsksForAConnection() = runBlocking {
+        val jobs = c.getSystemService(JobScheduler::class.java); jobs.schedule(android.app.job.JobInfo.Builder(1, ComponentName(c, WidgetJob::class.java)).setPeriodic(30 * 60_000L).build()) // as version 1.0 did
+        place(1, mumbai, SizeF(203f, 338f)); Widgets.keepFresh(c); Widgets.refresh(c, 1); assertEquals(2, jobs.allPendingJobs.size); for (j in jobs.allPendingJobs) assertTrue("${j.id}", j.requiredNetwork!!.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+    }
+    @Test fun aShortLossOfConnectionIsNotReported() = runBlocking {
+        place(1, mumbai, SizeF(203f, 338f)); fail = Trouble.UNREACHABLE; failures = 2; Widgets.fetch(c, 1); assertEquals(1, asked.size); assertFalse(says(1), "No connection" in says(1))
+        failures = 1; fail = Trouble.BUSY; Widgets.fetch(c, 1); assertTrue(says(1), "Try again later" in says(1)) // asking again would only make it worse
+    }
+    @Test fun withoutAConnectionItSaysSoAndWaitsForOne() = runBlocking {
+        connection(false); place(1, mumbai, SizeF(203f, 338f)); Widgets.refresh(c, 1); assertTrue(says(1), "No connection" in says(1)); assertEquals(View.GONE, part<View>(R.id.busy).visibility); assertEquals(1, c.getSystemService(JobScheduler::class.java).allPendingJobs.size)
+        connection(true); Widgets.refresh(c, 1); assertEquals(View.VISIBLE, part<View>(R.id.busy).visibility); until("nobody waits for ever", 12_000) { part<View>(R.id.busy).visibility == View.GONE }; assertTrue(says(1), "Try again later" in says(1))
+    }
+    /** A city whose weather has just been fetched is shown without asking again. */
+    @Test fun aNewWidgetUsesTheWeatherThatIsThere() {
+        place(1, mumbai, SizeF(203f, 338f), age = 600_000L); val jobs = c.getSystemService(JobScheduler::class.java); fun atOnce() = jobs.allPendingJobs.count { it.id != 1 }
+        Widgets.choose(c, 1, mumbai); until("drawn", 5000) { shadowOf(m).getViewFor(1) != null && (view(1).findViewById<ViewFlipper>(R.id.moving)?.childCount ?: 0) >= 5 }; assertEquals(0, atOnce()); assertEquals(View.GONE, part<View>(R.id.busy).visibility)
+        now += 2 * 3_600_000L; Widgets.choose(c, 1, mumbai); until("asks for more", 5000) { atOnce() == 1 }
     }
     @Test fun halfHourlyWorkOnlyAsksWhenNeeded() = runBlocking {
         place(1, mumbai, SizeF(203f, 338f)); Widgets.fetch(c, 0); assertEquals(0, asked.size); now += 2 * 3_600_000L; Widgets.fetch(c, 0); assertEquals(1, asked.size)

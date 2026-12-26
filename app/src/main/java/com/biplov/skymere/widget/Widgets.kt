@@ -10,6 +10,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.PowerManager
@@ -30,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +41,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -48,7 +52,7 @@ sealed class SkyWidget : AppWidgetProvider() {
         when (i.action) { BACK -> go { Widgets.step(c, id, -1, shown) }; NEXT -> go { Widgets.step(c, id, 1, shown) }; REFRESH -> go { Widgets.refresh(c, id) }; else -> super.onReceive(c, i) }
     }
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) = go { Widgets.keepFresh(c); Widgets.draw(c, ids.toList()) }
-    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, options: Bundle) = go { Widgets.draw(c, listOf(id)) }
+    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, options: Bundle) = go { Widgets.resize(c, id) }
     override fun onDeleted(c: Context, ids: IntArray) = Widgets.forget(c, ids.toSet())
     /** After moving to a new phone the widgets have new numbers. */
     override fun onRestored(c: Context, old: IntArray, new: IntArray) { Widgets.renumber(c, old.zip(new).toMap()) }
@@ -65,9 +69,13 @@ class SmallWidget : SkyWidget()
 class WidgetJob : JobService() {
     private val running = ConcurrentHashMap<Int, Job>()
     override fun onStartJob(p: JobParameters): Boolean {
-        running[p.jobId] = Widgets.scope.launch { try { Widgets.fetch(applicationContext, p.extras.getInt(ID)) } finally { Widgets.waiting -= p.extras.getInt(ID); jobFinished(p, false) } }; return true
+        running[p.jobId] = Widgets.scope.launch { try { Widgets.fetch(applicationContext, p.extras.getInt(ID)) } finally { if (isActive) Widgets.waiting -= p.extras.getInt(ID); jobFinished(p, false) } }; return true
     }
-    override fun onStopJob(p: JobParameters): Boolean { running.remove(p.jobId)?.cancel(); return false }
+    /** Android stops the work when the connection is lost. What somebody asked for is done as soon as there is one again. */
+    override fun onStopJob(p: JobParameters): Boolean {
+        running.remove(p.jobId)?.cancel(); val id = p.extras.getInt(ID); if (id == 0 || p.stopReason == JobParameters.STOP_REASON_CANCELLED_BY_APP) return false // tapped again
+        Widgets.scope.launch { Widgets.giveUp(applicationContext, id, Trouble.UNREACHABLE) }; return true
+    }
     internal companion object { const val ID = "widget" }
 }
 
@@ -91,19 +99,22 @@ internal object Widgets {
     private val ways = ConcurrentHashMap<Int, Way>()
     /** How long the last answer to a tap took to paint, in milliseconds. */
     private var answer = 0L
-    /** Widgets that wait for new weather. */
-    val waiting: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    /** Widgets that wait for new weather, and those of them for which it is being fetched. */
+    val waiting: MutableSet<Int> = ConcurrentHashMap.newKeySet(); private val asking: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    /** Widgets whose size has just changed. */
+    private val settling = ConcurrentHashMap<Int, Job>()
     private fun uptime() = System.nanoTime() / 1_000_000
     private fun store(c: Context) = Store(File(c.filesDir, "weather"))
     private fun all(c: Context) = AppWidgetManager.getInstance(c).let { m -> listOf(LargeWidget::class.java, SmallWidget::class.java).flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() } }
 
     fun city(c: Context, id: Int): Place? = store(c).widgets()[id]
     /** Gives a widget its city, draws it with what is known and asks for the rest. */
-    fun choose(c: Context, id: Int, p: Place) { store(c).widgets { it + (id to p) }; hours -= id; scope.launch { keepFresh(c); refresh(c, id) } }
-    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; waiting -= id; returns.remove(id)?.cancel() }; if (all(c).isEmpty()) jobs(c).cancel(REGULAR) }
+    fun choose(c: Context, id: Int, p: Place) { store(c).widgets { it + (id to p) }; hours -= id; scope.launch { keepFresh(c); if (fresh(store(c), p)) { draw(c, listOf(id), quick = true); draw(c, listOf(id)) } else refresh(c, id) } }
+    private fun fresh(s: Store, p: Place) = s.forecast(p.id)?.let { clock() - it.fetchedAt in 0 until HOUR_MS } == true
+    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; waiting -= id; returns.remove(id)?.cancel(); settling.remove(id)?.cancel() }; if (all(c).isEmpty()) jobs(c).cancel(REGULAR) }
     fun renumber(c: Context, new: Map<Int, Int>) = store(c).widgets { old -> old.mapKeys { new[it.key] ?: it.key } }
     /** After a visit to the app its settings or the weather may have changed. */
-    fun drawAll(c: Context) { val app = c.applicationContext; scope.launch { all(app).let { if (it.isNotEmpty()) draw(app, it) } } }
+    fun drawAll(c: Context) { val app = c.applicationContext; scope.launch { all(app).let { if (it.isNotEmpty()) { keepFresh(app); draw(app, it) } } } }
 
     /** Moves to the hour before or after the one [shown], which is behind the clock when a new hour has just begun. Two seconds after the last tap the present hour comes back. */
     suspend fun step(c: Context, id: Int, by: Int, shown: Int = 24) { steps.withLock { // taps one after the other, however fast they come
@@ -115,25 +126,42 @@ internal object Widgets {
         go(hour); returns[id] = scope.launch { stir(); delay(rest - uptime()); hours -= id; go(present); stir() }
     } }
 
-    /** Shows that new weather is on its way and asks for it. */
+    /** While somebody pulls at the edge of a widget one size follows another. Each gets a picture at once, and the last one starts to move. */
+    suspend fun resize(c: Context, id: Int) { settling.remove(id)?.cancel(); draw(c, listOf(id), quick = true); settling[id] = scope.launch { delay(SETTLE_MS); draw(c, listOf(id)) } }
+
+    /** Shows that new weather is on its way and asks for it. Without a connection it says so, and the weather comes as soon as there is one. */
     suspend fun refresh(c: Context, id: Int) {
-        waiting += id; draw(c, listOf(id), quick = true) // the sign at once
-        val job = JobInfo.Builder(AT_ONCE + id, ComponentName(c, WidgetJob::class.java)).setExtras(PersistableBundle().apply { putInt(WidgetJob.ID, id) })
+        val lost = if (online(c)) null else Trouble.UNREACHABLE; asking -= id; if (lost == null) waiting += id; draw(c, listOf(id), quick = true, trouble = lost) // the sign at once
+        val job = job(c, AT_ONCE + id).setExtras(PersistableBundle().apply { putInt(WidgetJob.ID, id) })
         if (jobs(c).schedule(job.setExpedited(true).build()) != JobScheduler.RESULT_SUCCESS) jobs(c).schedule(job.setExpedited(false).build())
-        draw(c, listOf(id)) // and the scene goes on moving
+        draw(c, listOf(id), trouble = lost) // and the scene goes on moving
+        if (lost == null) scope.launch { delay(PATIENCE_MS); if (id !in asking) giveUp(c, id, Trouble.BUSY) } // Android may let the work wait, for example to save data
     }
-    fun keepFresh(c: Context) { if (jobs(c).getPendingJob(REGULAR) == null) jobs(c).schedule(JobInfo.Builder(REGULAR, ComponentName(c, WidgetJob::class.java)).setPeriodic(30 * 60_000L).build()) }
+    /** Takes the sign away from a widget that still waits. */
+    suspend fun giveUp(c: Context, id: Int, why: Trouble) { if (waiting.remove(id)) draw(c, listOf(id), trouble = why) }
+    /** The half-hourly work. That of version 1.0 did not say that it needs a connection, so it is replaced. */
+    fun keepFresh(c: Context) { if (jobs(c).getPendingJob(REGULAR)?.requiredNetwork == null) jobs(c).schedule(job(c, REGULAR).setPeriodic(30 * 60_000L).build()) }
+    /** Only work that says it needs a connection is sure to get one while the app is not on the screen. */
+    private fun job(c: Context, number: Int) = JobInfo.Builder(number, ComponentName(c, WidgetJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+    /** Whether the phone has a connection at all, even if the app may not use it right now. */
+    @Suppress("DEPRECATION") private fun online(c: Context) = c.getSystemService(ConnectivityManager::class.java).let { m -> m.allNetworks.any { m.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } }
     private fun jobs(c: Context) = c.getSystemService(JobScheduler::class.java)
 
     /** Fetches the weather for [asked], or for every widget whose weather is an hour old when that is 0, and draws them. */
     suspend fun fetch(c: Context, asked: Int) {
-        val s = store(c); val cities = s.widgets(); val wanted = if (asked == 0) cities.values else listOfNotNull(cities[asked]); val troubles = HashMap<Long, Trouble>()
+        asking += asked; val s = store(c); val cities = s.widgets(); val wanted = if (asked == 0) cities.values else listOfNotNull(cities[asked]); val troubles = HashMap<Long, Trouble>()
         for (p in wanted.distinctBy { it.id }) {
-            if (asked == 0 && s.forecast(p.id)?.let { clock() - it.fetchedAt in 0 until HOUR_MS } == true) continue
-            try { val text = service.forecast(p); try { Forecast(text, 0) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; s.save(p.id, text, clock()) } catch (e: ServiceException) { troubles[p.id] = e.trouble; continue }
+            if (asked == 0 && fresh(s, p)) continue
+            try { val text = forecast(p); try { Forecast(text, 0) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; s.save(p.id, text, clock()) } catch (e: ServiceException) { Log.w("Skymere", "No weather for a widget", e); troubles[p.id] = e.trouble; continue }
             if (p.city == null && p.facts == null) try { val facts = service.facts(p, Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).year - 1); s.widgets { all -> all.mapValues { (_, q) -> if (q.id == p.id) q.copy(facts = facts) else q } } } catch (_: ServiceException) {}
         }
-        waiting -= asked; draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id])
+        waiting -= asked; asking -= asked; draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id])
+    }
+
+    /** The connection can fail for a moment while Android puts the app to rest, so nobody is told before it has failed [TRIES] times. */
+    private suspend fun forecast(p: Place): String {
+        for (i in 2..TRIES) { try { return service.forecast(p) } catch (e: ServiceException) { if (e.trouble != Trouble.UNREACHABLE) throw e }; delay(AGAIN_MS) }
+        return service.forecast(p)
     }
 
     /**
@@ -170,10 +198,19 @@ internal object Widgets {
 
     /** The sizes the launcher shows a widget in, one for each way of holding the phone. */
     private fun sizes(o: Bundle, small: Boolean): List<SizeF> {
-        o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width >= 40 && it.height >= 40 }?.distinct()?.takeIf { it.isNotEmpty() }?.let { return it }
+        o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width >= 40 && it.height >= 40 }?.takeIf { it.isNotEmpty() }?.let { return merged(it) }
         fun size(w: String, h: String) = SizeF(o.getInt(w).toFloat(), o.getInt(h).toFloat())
         return listOf(size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT), size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))
-            .filter { it.width >= 40 && it.height >= 40 }.distinct().ifEmpty { listOf(if (small) SizeF(276f, 102f) else SizeF(203f, 338f)) }
+            .filter { it.width >= 40 && it.height >= 40 }.let(::merged).ifEmpty { listOf(if (small) SizeF(276f, 102f) else SizeF(203f, 338f)) }
+    }
+
+    /**
+     * Some home screens tell the size for each of the four ways to turn a phone, and two of them differ by a few dp. One picture does for both, or the memory
+     * would not last for a scene that moves. It has the smaller size, which fits into both.
+     */
+    private fun merged(all: List<SizeF>) = all.fold(emptyList<SizeF>()) { kept, s ->
+        val twin = kept.firstOrNull { abs(it.width - s.width) <= TWIN * max(it.width, s.width) && abs(it.height - s.height) <= TWIN * max(it.height, s.height) }
+        if (twin == null) kept + s else kept - twin + SizeF(min(twin.width, s.width), min(twin.height, s.height))
     }
 
     private suspend fun views(c: Context, picture: WidgetPicture, f: Face, sizes: List<SizeF>, quick: Boolean, from: Double? = null, clock: Double = 0.0): Pair<RemoteViews, Int>? {
@@ -181,20 +218,27 @@ internal object Widgets {
         val shapes = sizes.sortedBy { it.width / it.height }; val half = (shapes.size + 1) / 2
         val held = if (c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) shapes.takeLast(half) else shapes.take(half)
         val plans = (if (quick) held else shapes).map { picture.Plan(f, it) }; val moving = plans.filter { it.size in held }
-        val screen = c.resources.displayMetrics; val limit = minOf(screen.widthPixels.toLong() * screen.heightPixels * 6 * 6 / 10, MOST_BYTES)
+        val screen = c.resources.displayMetrics; val limit = min(screen.widthPixels.toLong() * screen.heightPixels * 6 * 9 / 10 - plans.sumOf { it.words }, MOST_BYTES)
         val left = limit - plans.sumOf { it.still.toLong() } - plans.filter { it !in moving }.sumOf { it.moving.toLong() }
         val calm = Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || c.getSystemService(PowerManager::class.java).isPowerSaveMode
         // The further the way, the more pictures, as many as fit beside the one they lead to.
         val far = if (from == null || calm) 0.0 else abs(f.hour - from); val steps = if (far < .05) 0 else min(5 + far.roundToInt().coerceIn(1, 7), ((left - moving.sumOf { it.moving.toLong() }) / moving.sumOf { it.step.toLong() }).toInt()).let { if (it < 3) 0 else it }
-        val frames = if (calm || quick) 1 else (left / moving.sumOf { it.moving.toLong() }).toInt().coerceAtMost(FRAMES).let { if (it < FEWEST) 1 else it }
-        val all = plans.associate { it.size to ((if (it in moving) picture.views(it, frames, steps, from ?: 0.0, if (quick) 0.0 else clock) else picture.views(it, 1)) ?: return null) }
+        // Sharp pictures if enough of them fit. Otherwise smaller ones, which the launcher enlarges: it matters more that the scene moves than that every edge is sharp.
+        fun fit(fine: Int) = (left / moving.sumOf { it.moving(fine).toLong() }).toInt().coerceAtMost(FRAMES)
+        val fine = (moving.maxOf { it.layout.cell } downTo 2).firstOrNull { fit(it) >= ENOUGH } ?: if (fit(2) >= FEWEST) 2 else 1
+        val frames = if (calm || quick) 1 else fit(fine).let { if (it < FEWEST) 1 else it }
+        val all = plans.associate { it.size to ((if (it in moving) picture.views(it, frames, steps, from ?: 0.0, if (quick) 0.0 else clock, fine) else picture.views(it, 1)) ?: return null) }
         return (if (all.size == 1) all.values.first() else RemoteViews(all)) to steps
     }
 
     /** The launcher starts to show a widget a little after it was sent. */
     private const val LATE_MS = 60L
     private const val REST_MS = 2000; private const val IDLE_MS = 4000L; private const val HOUR_MS = 3_600_000L
-    /** A round of two seconds. With fewer than [FEWEST] pictures it would only flicker, so the widget stands still. */
-    private const val FRAMES = 12; private const val FEWEST = 5; private const val MOST_BYTES = 10_000_000L
+    /** A round of two seconds. [ENOUGH] pictures still make a calm one. With fewer than [FEWEST] it would only flicker, so the widget stands still. */
+    private const val FRAMES = 12; private const val ENOUGH = 8; private const val FEWEST = 5; private const val MOST_BYTES = 10_000_000L
+    /** How much two sizes may differ, as a part of them, to share a picture. */
+    private const val TWIN = .1f
+    /** The time after the last change of size, between two tries to get the weather, and until a widget no longer waits for work that has not begun. */
+    private const val SETTLE_MS = 350L; private const val AGAIN_MS = 1500L; private const val TRIES = 3; private const val PATIENCE_MS = 8000L
     private const val REGULAR = 1; private const val AT_ONCE = 1000
 }

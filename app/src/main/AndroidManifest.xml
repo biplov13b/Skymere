@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets a widget's work wait for a connection. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Only for updates from GitHub, and only after Android has asked the user. A build for an app store leaves this out. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

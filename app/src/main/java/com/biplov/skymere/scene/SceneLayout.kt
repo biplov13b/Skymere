@@ -62,7 +62,7 @@ data class SceneLayout(
 
         /**
          * [nameWidth] is the full width of the place name in screen pixels, [tempRoom] the widest temperature of the day, from [Digits.room].
-         * Digits shrink when the two would meet. A [widget] keeps room for its buttons under the bars.
+         * Digits shrink when the two would meet, and when they would cover the landmark of a low picture. A [widget] keeps room for its buttons under the bars.
          */
         fun of(width: Int, height: Int, density: Float, insets: Insets = Insets(), nameWidth: Int = 0, tempRoom: Int = 100, widget: Boolean = false): SceneLayout {
             val cell = max(1, floor(min(width, height) / 272.0 + .5).toInt())
@@ -82,7 +82,8 @@ data class SceneLayout(
             val bank = floor(h - panel + .5).toInt()
             val name = cells(nameWidth.toDouble())
             fun digitsLeft(scale: Double) = right - (tempRoom * scale).toInt()
-            val scale = if (wide || left + name + 10 > digitsLeft(1.0)) .68 else 1.0
+            val high = widget && top + 1 + Digits.H > horizon - 78 * (horizon / 214.0).coerceIn(.9, 1.5)
+            val scale = if (wide || high || left + name + 10 > digitsLeft(1.0)) .68 else 1.0
             val quietY = top + cells((if (widget) 44.0 else 56.0) * density); val digitsBottom = top + 1 + (Digits.H * scale).toInt()
             // Far enough up that the clouds stop just short of the words, and a strip that ends at the shore.
             val clear = max(0.0, horizon - quietY - 92 * (horizon / 214.0).coerceIn(.9, 1.5)).toInt()

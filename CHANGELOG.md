@@ -9,6 +9,9 @@ Changes that people using the app will notice are listed here.
 - Widgets fit their true size on phones whose home screen measures them differently, such as Xiaomi phones with HyperOS: nothing is cut off at the edges, and the buttons no longer cover the hours.
 - The scene in a widget no longer goes dark for a moment while it moves.
 - The round widget buttons keep their distance from each other on every phone.
+- The scene moves in widgets of every size. Larger ones used to stand still on many phones.
+- A widget shows its new size at once when you pull at its edge, and its temperature no longer covers the landmark.
+- A widget no longer says "No connection" when the connection only fails for a moment.
 
 ## v1.0
 

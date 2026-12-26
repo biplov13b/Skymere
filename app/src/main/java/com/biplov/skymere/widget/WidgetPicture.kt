@@ -54,16 +54,24 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
         val layout = style(nameSize, 500).let { val name = ceil(pen.measureText(face.place.name)).toInt(); val room = Digits.room(face.scene.day)
             if (face.small) SceneLayout.small(width, height, dp, name, room) else SceneLayout.of(width, height, dp, nameWidth = name, tempRoom = room, widget = true) }
         val split = layout.floor * layout.cell
-        val moving = width * min(split, height) * 2; val still = width * (height - split).coerceAtLeast(0) * 2
+        val moving = moving(layout.cell); val still = width * (height - split).coerceAtLeast(0) * 2
+        /** The same with [fine] pixels for each cell. */
+        fun moving(fine: Int) = across(fine) * ceil(min(split, height) * across(fine) / width.toDouble()).toInt() * 2
+        /** How wide a picture with [fine] pixels for each cell is. */
+        fun across(fine: Int) = if (fine >= layout.cell) width else width * fine / layout.cell
+        /** Where the words at the top end and those at the bottom begin, and the memory both take. */
+        val wordsEnd = layout.nameY * layout.cell + (nameSize + 14 + 12) * 1.3f * sp + 8 * dp
+        val wordsStart = min((layout.barBase + 4f) * layout.cell, if (beside) height - 53 * dp - 13 * 1.4f * sp else Float.MAX_VALUE)
+        val words = width * 4L * (min(ceil(wordsEnd).toInt(), height) + if (face.small) 0 else (height - wordsStart.toInt()).coerceAtLeast(0))
         /** Pixels for each cell in a passing picture, and the memory such a picture takes. */
         val fine = min(2, layout.cell); val step = (width * fine / layout.cell) * (height * fine / layout.cell) * 2
     }
 
     /**
      * The widget with [frames] pictures that follow each other, [clock] seconds into their round. Null when nothing could be painted.
-     * With [steps] it first shows that many pictures of the way from the hour [from].
+     * With [steps] it first shows that many pictures of the way from the hour [from]. The moving pictures have [fine] pixels for each cell, if that is less than the screen has.
      */
-    suspend fun views(p: Plan, frames: Int, steps: Int = 0, from: Double = 0.0, clock: Double = 0.0): RemoteViews? {
+    suspend fun views(p: Plan, frames: Int, steps: Int = 0, from: Double = 0.0, clock: Double = 0.0, fine: Int = Int.MAX_VALUE): RemoteViews? {
         val face = p.face; val l = p.layout; val to = face.hour.toDouble()
         fun motion(hour: Double) = SceneMotion(face.scene, hour).apply { grey = face.grey; calm = true; still = frames == 1 && steps == 0 }
         val way = List(steps) { painter.paint(l, motion(from + (to - from) * ease(it / steps.toDouble())), clock + it * WAY_MS / 1000.0)?.bitmap ?: return null }
@@ -72,7 +80,7 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
         for (i in 0 until seam) dissolve(prints[frames + i], prints[i], (i + 1.0) / (seam + 1))
         val inks = LabelInks.of(motion); val v = RemoteViews(c.packageName, if (face.small) R.layout.widget_small else R.layout.widget_large)
         // The first picture also stands behind the others: some launchers miss one of the round now and then, and nothing dark should show.
-        val upper = List(frames) { picture(p, prints[it], 0, min(p.split, p.height)) }; v.setImageViewBitmap(R.id.still, upper[0]); v.removeAllViews(R.id.moving)
+        val upper = List(frames) { picture(p, prints[it], 0, min(p.split, p.height), if (frames == 1) p.width else p.across(fine)) }; v.setImageViewBitmap(R.id.still, upper[0]); v.removeAllViews(R.id.moving)
         for (print in upper) v.addView(R.id.moving, RemoteViews(c.packageName, if (face.small) R.layout.widget_whole else R.layout.widget_frame).apply { setImageViewBitmap(R.id.frame, print) })
         v.top(p, inks)
         if (!face.small) {
@@ -100,10 +108,10 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
     }
     private fun tap(action: String, face: Face): PendingIntent = PendingIntent.getBroadcast(c, face.id, Intent(c, if (face.small) SmallWidget::class.java else LargeWidget::class.java).setAction(action).putExtra(EXTRA_APPWIDGET_ID, face.id).putExtra(SkyWidget.HOUR, face.hour).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), FLAGS)
 
-    /** The rows of the widget from [from] to [to], with every cell a sharp square. */
-    private fun picture(p: Plan, print: Bitmap, from: Int, to: Int): Bitmap {
-        val out = Bitmap.createBitmap(p.width, (to - from).coerceAtLeast(1), Bitmap.Config.RGB_565); val cell = p.layout.cell
-        Canvas(out).drawBitmap(print, null, Rect(0, -from, print.width * cell, print.height * cell - from), sharp)
+    /** The rows of the widget from [from] to [to], with every cell a sharp square, in a picture that is [across] pixels wide. */
+    private fun picture(p: Plan, print: Bitmap, from: Int, to: Int, across: Int = p.width): Bitmap {
+        val part = across / p.width.toDouble(); val out = Bitmap.createBitmap(across, ceil((to - from) * part).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565); val cell = p.layout.cell
+        Canvas(out).apply { if (across < p.width) scale(part.toFloat(), part.toFloat()) }.drawBitmap(print, null, Rect(0, -from, print.width * cell, print.height * cell - from), sharp)
         return out
     }
     /** A picture that is only passing by: painted smaller to save memory, and enlarged by the launcher. */
@@ -119,7 +127,7 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
 
     private fun RemoteViews.top(p: Plan, inks: LabelInks) {
         val l = p.layout; val x = l.nameX * l.cell.toFloat(); val from = l.nameY * l.cell.toFloat(); val room = l.nameRoom * l.cell.toFloat(); val f = p.face
-        setImageViewBitmap(R.id.title, words(p, 0f, from + (p.nameSize + 14 + 12) * 1.3f * sp + 8 * dp) {
+        setImageViewBitmap(R.id.title, words(p, 0f, p.wordsEnd) {
             style(p.nameSize, 500, inks.light, inks.sky); var y = put(f.place.name, x, from, room, .8f)
             val small = if (f.small) 13f else 14f; style(small, 400, inks.light, inks.sky); y = put(if (f.small) f.note ?: f.says else f.says, x, y + dp, room, .8f)
             if (!f.small && f.note != null) { style(12f, 400, inks.light, inks.sky); put(f.note, x, y + dp, room) }
