@@ -24,7 +24,7 @@ data class SceneLayout(
     /** Left edge of the widest temperature of the day. */
     val digitsLeft: Int,
     /** Stars and rain keep out of the corner left of [quietX] and above [quietY], which holds the place name. */
-    val quietX: Int, val quietY: Int,
+    val quietX: Int, val quietY: Int, // [quietX] is NO_WORDS where there is no name, and then the light of the sun may spread there too
     /** The small widget: no bars, and everything drawn smaller. */
     val card: Boolean = false,
     /** With the week open the picture has moved up [lift] rows, and only its first [strip] rows on the screen are left uncovered. */
@@ -46,7 +46,11 @@ data class SceneLayout(
     fun hourAt(xPx: Float): Double = (xPx / cell - barStart) / (barEnd - barStart) * 24.0
     fun barX(hour: Double): Double = barStart + (barEnd - barStart) * hour / 24
 
+    /** The same picture for a small copy of the screen. */
+    fun shrunk(width: Int, height: Int): SceneLayout = wallpaper(width, height, 1f, Insets()).let { it.copy(bank = floor(it.h * bank / h.toDouble() + .5).toInt()) }
+
     companion object {
+        const val NO_WORDS = -1000
         /** The small widget, with the shore and a little water. When it is [low] its button stands beside the temperature instead of under it. */
         fun small(width: Int, height: Int, density: Float, nameWidth: Int = 0, tempRoom: Int = 100): SceneLayout {
             val cell = max(1, floor(height / 84.0 + .5).toInt()); fun cells(px: Double) = ceil(px / cell).toInt()
@@ -59,6 +63,11 @@ data class SceneLayout(
         fun low(height: Int, density: Float) = height < 72 * density
         /** A wide and low widget has its buttons beside the bars instead of under them. */
         fun beside(width: Int, height: Int, density: Float) = height < 250 * density && width >= 330 * density
+
+        /** For a wallpaper: the scene exactly where the app shows it, waterline and shore alike, but without words and bars. The sun keeps clear of a clock at the top. */
+        fun wallpaper(width: Int, height: Int, density: Float, insets: Insets): SceneLayout = of(width, height, density, insets).let { l ->
+            l.copy(nameX = 0, nameY = 0, digitsLeft = 0, digitsRight = l.w, digitsY = 0, digitScale = 0.0, quietX = NO_WORDS, quietY = floor(l.h * .117 + .5).toInt(), lift = 0, strip = 0)
+        }
 
         /**
          * [nameWidth] is the full width of the place name in screen pixels, [tempRoom] the widest temperature of the day, from [Digits.room].

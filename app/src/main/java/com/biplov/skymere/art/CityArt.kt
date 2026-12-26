@@ -25,7 +25,11 @@ internal enum class Near { RAIL, TRACK, LAMPS, GARDEN, PALMS, REEDS, WIRES, ROCK
 /** Cities with a landmark. [tallX] and [wideX] place the landmark; [cardX] does so on small cards. */
 enum class City(val seed: Int, val tallX: Double, val wideX: Double, val cardX: Double = .64) {
     MUMBAI(201, .46, .5, .57), DELHI(202, .5, .5), BANGALORE(203, .5, .5), KANDY(204, .6, .6), TOKYO(205, .4, .5),
-    KAWAGUCHIKO(206, .42, .48), LONDON(207, .47, .47, .57), PARIS(208, .42, .5), NEW_YORK(209, .3, .36, .57);
+    KAWAGUCHIKO(206, .42, .48), LONDON(207, .47, .47, .57), PARIS(208, .42, .5), NEW_YORK(209, .3, .36, .57),
+    DUBAI(210, .52, .5, .57), SINGAPORE(211, .5, .5, .47), SYDNEY(212, .6, .58, .52), SAN_FRANCISCO(213, .4, .36, .4), ROME(214, .52, .5, .47), ISTANBUL(215, .47, .48, .48), CAIRO(216, .46, .48, .45),
+    RIO(217, .42, .42, .5), HONG_KONG(218, .46, .46, .5), BARCELONA(219, .46, .48, .52),
+    KOLKATA(220, .5, .5, .42), CHENNAI(221, .5, .48, .46), HYDERABAD(222, .52, .5, .48), JAIPUR(223, .5, .5, .46), AGRA(224, .5, .5, .46), VARANASI(225, .48, .48, .46), AMRITSAR(226, .46, .46, .46),
+    LUCKNOW(227, .5, .5, .46), KOCHI(228, .5, .48, .46), UDAIPUR(229, .44, .44, .46), PUNE(230, .5, .48, .46), AHMEDABAD(231, .42, .42, .42);
 
     fun x(w: Int, h: Int) = if (h < 60) .5 else if (h < 100) cardX else if (w > h) wideX else tallX
 
@@ -45,11 +49,16 @@ internal fun drawCity(c: City, b: Brush) {
         City.KAWAGUCHIKO -> b.kawaguchiko()
         City.LONDON -> b.london()
         City.PARIS -> b.paris()
-        City.NEW_YORK -> b.newYork()
+        City.NEW_YORK -> b.newYork(); City.DUBAI -> b.dubai(); City.SINGAPORE -> b.singapore(); City.SYDNEY -> b.sydney(); City.SAN_FRANCISCO -> b.sanFrancisco(); City.ROME -> b.rome()
+        City.ISTANBUL -> b.istanbul(); City.CAIRO -> b.cairo(); City.RIO -> b.rio(); City.HONG_KONG -> b.hongKong(); City.BARCELONA -> b.barcelona()
+        City.KOLKATA -> b.kolkata(); City.CHENNAI -> b.chennai(); City.HYDERABAD -> b.hyderabad(); City.JAIPUR -> b.jaipur(); City.AGRA -> b.agra(); City.VARANASI -> b.varanasi()
+        City.AMRITSAR -> b.amritsar(); City.LUCKNOW -> b.lucknow(); City.KOCHI -> b.kochi(); City.UDAIPUR -> b.udaipur(); City.PUNE -> b.pune(); City.AHMEDABAD -> b.ahmedabad()
     }
     for (y in b.hy until b.h) for (x in 0 until b.w) b.map.put(x, y, Mat.WATER)
     if (b.simple) return
-    if (!b.small) { if (c == City.MUMBAI) b.boat(.7, .2); if (c == City.KAWAGUCHIKO) b.boat(.4, .27) }
+    if (!b.small) { if (c == City.MUMBAI) b.boat(.7, .2); if (c == City.KAWAGUCHIKO) b.boat(.4, .27)
+        if (c == City.CAIRO) { b.sail(.7, .3, 1.0 * b.u, false); b.sail(.24, .13, .6 * b.u, false) }; if (c == City.HONG_KONG) b.sail(.34, .3, 1.0 * b.u, true); if (c == City.SYDNEY || c == City.RIO) b.boat(.3, .22); if (c == City.ISTANBUL) b.boat(.68, .24)
+        if (c == City.KOLKATA || c == City.AGRA) b.boat(.7, .22); if (c == City.VARANASI) { b.boat(.28, .14); b.boat(.64, .26) }; if (c == City.UDAIPUR || c == City.HYDERABAD) b.boat(.28, .24); if (c == City.KOCHI) b.riceBoat(.32, .3, 1.0 * b.u) }
     b.nearBank(near)
 }
 

@@ -50,6 +50,7 @@ class WidgetTest {
     private var asked = ArrayList<String>(); private var fail: Trouble? = null; private var now = NOW; private var failures = Int.MAX_VALUE
 
     @Before fun start() {
+        shadowOf(c.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false) // they need weather too, which is tested elsewhere
         Widgets.painterFor = { book }; Widgets.clock = { now }
         Widgets.service = Service { u -> fail?.let { if (failures-- > 0) throw ServiceException(it) }; asked += u; if ("forecast" in u) read("mumbai") else throw ServiceException(Trouble.FAULT) }
         connection(true); for (k in listOf(LargeWidget::class.java, SmallWidget::class.java)) shadowOf(m).addInstalledProvider(AppWidgetProviderInfo().apply { provider = ComponentName(c, k) })
@@ -105,7 +106,7 @@ class WidgetTest {
     @Test fun asksForACity() {
         for ((n, count) in listOf("" to 4, "-new" to 0)) for ((k, w) in listOf("" to PHONE, "-side" to SIDE)) {
             RuntimeEnvironment.setQualifiers(w); val s = Robolectric.buildActivity(ComponentActivity::class.java).setup(); var chosen: Place? = null; val model = model(count)
-            s.get().setContent { WhichCity(model) { chosen = it } }; ui.waitForIdle(); save("widget-setup$n$k", s.get())
+            s.get().setContent { WhichCity(model, "Which city should this widget show?") { chosen = it } }; ui.waitForIdle(); save("widget-setup$n$k", s.get())
             if (count > 0) { ui.onNode(hasContentDescription("Delhi", substring = true)).performClick(); assertEquals("Delhi", chosen?.name) } else { ui.onNodeWithText("City I'm in", substring = true).performClick() }
             s.pause().stop().destroy()
         }

@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import android.Manifest.permission.POST_NOTIFICATIONS
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,13 +58,16 @@ import com.biplov.skymere.BuildConfig
 import com.biplov.skymere.R
 import com.biplov.skymere.WeatherModel
 import com.biplov.skymere.data.Wind
+import com.biplov.skymere.notice.WeatherNotice
 import com.biplov.skymere.update.Install
+import com.biplov.skymere.update.Notice
 import com.biplov.skymere.update.Updates
 import com.biplov.skymere.update.Updates.State
+import com.biplov.skymere.wallpaper.WallpaperSetup
 import kotlin.math.max
 
 private val CARD = RoundedCornerShape(24.dp); private val ABOUT = RoundedCornerShape(28.dp); private val BUTTON = RoundedCornerShape(18.dp)
-private const val HOME = "https://github.com/${BuildConfig.REPO}"
+internal const val HOME = "https://github.com/${BuildConfig.REPO}"
 private const val MAIL = "biplovbiswas13@gmail.com"
 private const val COFFEE = "https://ko-fi.com/biplov13b"
 private val GREYS = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
@@ -72,36 +80,43 @@ internal fun Say(text: String, size: TextUnit, color: Color, modifier: Modifier 
 private val Inks4.card get() = lerp(dark, mid, .26f)
 private val Inks4.raised get() = lerp(dark, mid, .5f)
 /** For the second line of things. Lighter than the soft ink, which is too faint on a raised card in some lights. */
-private val Inks4.quiet get() = lerp(soft, light, .45f)
+internal val Inks4.quiet get() = lerp(soft, light, .45f)
 private val Inks4.edge get() = light.copy(alpha = .14f)
 
 private fun Context.open(i: Intent) = try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { Toast.makeText(this, "No app on this phone can open that", Toast.LENGTH_SHORT).show() }
-private fun Context.web(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+internal fun Context.web(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 private fun Context.mail() = open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$MAIL")).putExtra(Intent.EXTRA_EMAIL, arrayOf(MAIL)).putExtra(Intent.EXTRA_SUBJECT, "Skymere feedback"))
 
 /** Units, updates and everything about the app. It covers the scene; [shown] runs from 0 to 1 while it comes. */
 @Composable
-fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Boolean, shown: () -> Float, onWelcome: () -> Unit, onClose: () -> Unit) {
+fun SettingsPage(model: WeatherModel, updates: Updates?, inks: Inks4, open: Boolean, shown: () -> Float, onWelcome: () -> Unit, onNews: () -> Unit = {}, onClose: () -> Unit) {
     var credits by rememberSaveable { mutableStateOf(false) }; val scroll = rememberScrollState()
     BackHandler(open) { if (credits) credits = false else onClose() }
     val news = updates?.news == true; LaunchedEffect(news) { if (news) scroll.animateScrollTo(0) } // what was found stands at the top
+    LaunchedEffect(news, open) { if (news && open) updates?.heard() }
     Box(Modifier.fillMaxSize().graphicsLayer { val k = shown(); alpha = k; translationY = (1 - k) * 56.dp.toPx() }.background(inks.dark).pointerInput(Unit) { detectTapGestures {} }.then(if (open) Modifier else Modifier.clearAndSetSemantics {}), Alignment.TopCenter) {
         if (credits) Page("Licenses and privacy", inks, rememberScrollState(), { credits = false }) { Credits(inks) }
         else Page("Settings", inks, scroll, onClose) {
             if (updates != null && news) News(updates, inks)
             Label("Look and feel", inks); Card(inks) {
                 Flip(GREY, GREY_SAYS, model.settings.grey, inks) { model.choose(model.settings.copy(grey = it)) }; Divide(inks)
-                Flip("Vibration", "A tick for every hour you drag past, firmer where rain or snow begins", model.settings.ticks, inks) { model.choose(model.settings.copy(ticks = it)) } }
+                Flip("Vibration", "A tick for every hour you drag past, firmer where rain or snow begins", model.settings.ticks, inks) { model.choose(model.settings.copy(ticks = it)) }; Divide(inks)
+                val context = LocalContext.current
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { WallpaperSetup.open(context) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 16.dp)) { Say("Live wallpaper", 17.sp, inks.light); Say("The scene behind your home screen, in the app's city or another", 14.sp, inks.quiet) }; Line(Sign.NEXT, inks.quiet) } }
+            Label("Notifications", inks); Card(inks) { Asked("Precipitation alerts", "One alert when rain or snow is arriving soon", model.settings.rain, WeatherNotice.RAIN, model, inks) { model.choose(model.settings.copy(rain = it)) } }
             Label("Units", inks); Units(model, inks)
             if (updates != null) { Label("Updates", inks); Card(inks) {
-                Flip("Look for new versions", "Once a day, on GitHub", model.settings.updates, inks) { model.choose(model.settings.copy(updates = it)); if (it) updates.daily() } } }
-            Spacer(Modifier.height(20.dp)); About(updates, inks, onWelcome) { credits = true }
+                Flip("Look for new versions", "Once a day, on GitHub", model.settings.updates, inks) { model.choose(model.settings.copy(updates = it)) }
+                if (model.settings.updates) { Divide(inks); Asked("Notification", "When there is a new version, also while the app is closed", model.settings.notices, Notice.CHANNEL, model, inks) { model.choose(model.settings.copy(notices = it)) } } } }
+            Spacer(Modifier.height(20.dp)); About(updates, inks, onWelcome, onNews) { credits = true }
         }
     }
 }
 
+/** A page with a title and a way back. */
 @Composable
-private fun Page(title: String, inks: Inks4, scroll: ScrollState, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+internal fun Page(title: String, inks: Inks4, scroll: ScrollState, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(scroll).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp).wrapContentWidth().widthIn(max = 640.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.offset(x = (-12).dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" }, Alignment.Center) { Line(Sign.BACK, inks.light, width = 24.dp) }
@@ -140,27 +155,40 @@ internal fun <A> Choice(name: String, options: List<Option<A>>, chosen: A, inks:
 
 /** A switch with its name. */
 @Composable
-internal fun Flip(name: String, says: String, on: Boolean, inks: Inks4, onFlip: (Boolean) -> Unit) {
+internal fun Flip(name: String, says: String, on: Boolean, inks: Inks4, side: Dp = 16.dp, onFlip: (Boolean) -> Unit) {
     val k by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "switch")
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onFlip).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onFlip).heightIn(min = 64.dp).padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) { Say(name, 17.sp, inks.light); Say(says, 14.sp, inks.quiet) }
         Canvas(Modifier.size(50.dp, 30.dp)) { val r = size.height / 2
             drawRoundRect(lerp(inks.dark, inks.light, k), cornerRadius = CornerRadius(r)); drawCircle(lerp(inks.soft, inks.dark, k), r - 5.dp.toPx(), Offset(r + (size.width - 2 * r) * k, r)) }
     }
 }
 
-/** The new version: what is in it, and the one step that comes next. */
+/** A switch for one kind of notification. Android has to allow them too, so it shows whether they really come. */
 @Composable
-private fun News(updates: Updates, inks: Inks4) {
+internal fun Asked(name: String, says: String, on: Boolean, channel: String, model: WeatherModel, inks: Inks4, side: Dp = 16.dp, onFlip: (Boolean) -> Unit) {
+    val context = LocalContext.current; val activity = LocalActivity.current; val owner = LocalLifecycleOwner.current; var allowed by remember { mutableStateOf(WeatherNotice.allowed(context, channel)) }; var before by remember { mutableStateOf(false) }
+    LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { allowed = WeatherNotice.allowed(context, channel) } }
+    fun explains() = activity?.shouldShowRequestPermissionRationale(POST_NOTIFICATIONS) == true
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = WeatherNotice.allowed(context, channel); if (allowed) { Notice.plan(context, model.settings); WeatherNotice.plan(context, model.settings) }
+        if (!allowed && !before && !explains()) context.open(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)) } // Android did not ask any more, so its own page has the switch
+    Flip(name, says, on && allowed, inks, side) { now -> onFlip(now); if (now && !allowed) {
+        if (Notice.allowed(context)) context.open(Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channel)) // only this kind was turned off there
+        else { before = explains(); ask.launch(POST_NOTIFICATIONS) } } }
+}
+
+/** The new version: what is in it, and the one step that comes next. As a card over the scene it has [onLater] instead of the way to say no for good. */
+@Composable
+internal fun News(updates: Updates, inks: Inks4, modifier: Modifier = Modifier.padding(top = 12.dp), onLater: (() -> Unit)? = null) {
     val state = updates.state; val r = when (state) { is State.Found -> state.release; is State.Loading -> state.release; is State.Ready -> state.release; else -> return }
     val context = LocalContext.current; val owner = LocalLifecycleOwner.current; var allowed by remember { mutableStateOf(true) }
     LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { allowed = Install.allowed(context) } } // may have changed while in Android's settings
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(CARD).background(inks.raised).animateContentSize().padding(18.dp)) {
+    Column(modifier.fillMaxWidth().clip(CARD).background(inks.raised).then(if (onLater != null) Modifier.verticalScroll(rememberScrollState()) else Modifier).animateContentSize().padding(18.dp)) {
         Say("Skymere ${r.version} is here", 20.sp, inks.light, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, strong = true)
         Say("You have ${BuildConfig.VERSION_NAME}" + if (r.size > 0) ". The download is ${"%.1f".format(java.util.Locale.ROOT, max(.1, r.size / 1e6))} MB." else ".", 14.sp, inks.quiet)
         val notes = remember(r) { plain(r.notes) }
-        if (notes.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Say(notes, 15.sp, inks.light, lines = 10) }
-        Say("Read more on GitHub", 14.sp, inks.quiet, Modifier.clip(BUTTON).clickable(role = Role.Button) { context.web(if (r.page.startsWith("$HOME/")) r.page else "$HOME/releases") }.heightIn(min = 48.dp).wrapContentHeight())
+        if (notes.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Say(notes, 15.sp, inks.light, lines = if (onLater != null) 6 else 10) }
+        if (onLater != null) Spacer(Modifier.height(16.dp)) else Say("Read more on GitHub", 14.sp, inks.quiet, Modifier.clip(BUTTON).clickable(role = Role.Button) { context.web(if (r.page.startsWith("$HOME/")) r.page else "$HOME/releases") }.heightIn(min = 48.dp).wrapContentHeight())
         val trouble = (state as? State.Found)?.says ?: if (state is State.Ready && !allowed) "Android asks you to allow this once. Switch it on, then come back here." else null
         if (trouble != null) Say(trouble, 15.sp, inks.light, Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
         when (state) {
@@ -169,8 +197,8 @@ private fun News(updates: Updates, inks: Inks4) {
                     drawRoundRect(inks.dark, cornerRadius = c); drawRoundRect(inks.light, size = Size(max(size.height, size.width * state.part), size.height), cornerRadius = c) })
                 Spacer(Modifier.width(14.dp)); Press("Stop", inks) { updates.stop() }
             }
-            is State.Ready -> Fill(if (allowed) "Install" else "Allow", inks) { if (updates.whole()) if (if (allowed) !Install.open(context, state.file) else !Install.ask(context)) Toast.makeText(context, "Couldn't open Android's installer", Toast.LENGTH_SHORT).show() }
-            is State.Found -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Fill(if (state.says == null) "Download" else "Try again", inks) { updates.fetch() }; Press("Skip this version", inks) { updates.skip() } }
+            is State.Ready -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Fill(if (allowed) "Install" else "Allow", inks) { if (updates.whole()) if (if (allowed) !Install.open(context, state.file) else !Install.ask(context)) Toast.makeText(context, "Couldn't open Android's installer", Toast.LENGTH_SHORT).show() }; if (onLater != null) Press("Later", inks, onClick = onLater) }
+            is State.Found -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Fill(if (state.says == null) "Download" else "Try again", inks) { updates.fetch() }; if (onLater != null) Press("Later", inks, onClick = onLater) else Press("Skip this version", inks) { updates.skip() } }
             else -> {}
         }
     }
@@ -180,11 +208,11 @@ internal fun plain(notes: String) = notes.replace(Regex("(?s)```.*?```"), "").su
     .filter { !it.startsWith("<") }.joinToString("\n").replace(Regex("\n{2,}"), "\n").trim()
 
 @Composable
-private fun Fill(text: String, inks: Inks4, onClick: () -> Unit) =
-    Box(Modifier.clip(CircleShape).background(inks.light).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.Center) { Say(text, 16.sp, inks.dark, strong = true, lines = 1) }
+internal fun Fill(text: String, inks: Inks4, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Box(modifier.clip(CircleShape).background(inks.light).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.Center) { Say(text, 16.sp, inks.dark, strong = true, lines = 1) }
 
 @Composable
-private fun About(updates: Updates?, inks: Inks4, onWelcome: () -> Unit, onCredits: () -> Unit) {
+private fun About(updates: Updates?, inks: Inks4, onWelcome: () -> Unit, onNews: () -> Unit, onCredits: () -> Unit) {
     val context = LocalContext.current; val tile = lerp(inks.dark, inks.mid, .42f)
     Column(Modifier.fillMaxWidth().clip(ABOUT).background(inks.card).border(1.dp, inks.edge, ABOUT).padding(horizontal = 18.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).border(1.5.dp, inks.light.copy(alpha = .36f), RoundedCornerShape(22.dp))) { for (layer in listOf(R.drawable.ic_background, R.drawable.ic_foreground)) Image(painterResource(layer), null, Modifier.fillMaxSize().scale(1.5f), contentScale = ContentScale.Crop, colorFilter = if (LocalGrey.current) GREYS else null) }
@@ -212,6 +240,8 @@ private fun About(updates: Updates?, inks: Inks4, onWelcome: () -> Unit, onCredi
         }
         Entry(Sign.PLAY, "How it works", "See the welcome page again", tile, inks, onClick = onWelcome)
         Spacer(Modifier.height(10.dp))
+        Entry(Sign.STAR, "What's new", "What version ${BuildConfig.VERSION_NAME} brought", tile, inks, onClick = onNews)
+        Spacer(Modifier.height(10.dp))
         Entry(Sign.CODE, "Licenses and privacy", "Credits, libraries and what leaves your phone", tile, inks, onClick = onCredits)
     }
 }
@@ -234,9 +264,9 @@ private fun Credits(inks: Inks4) {
             if (url != null) Line(Sign.OUT, inks.quiet, Modifier.padding(start = 12.dp), width = 16.dp)
         }
     Label("What leaves your phone", inks); Card(inks) {
-        note("The weather", "Open-Meteo receives your searches and the position of your cities. Widgets ask about once an hour, also while the app is closed.")
+        note("The weather", "Open-Meteo receives your searches and the position of your cities. Widgets and the live wallpaper ask about once an hour, also while the app is closed.")
         Divide(inks); note("The city you are in", "Only if you allow it, your location is used, rounded to about a kilometre, and Android's address service turns it into a name. Otherwise GeoJS is asked which city your internet connection is in.")
-        Divide(inks); note("New versions", "GitHub is asked once a day whether there is a newer Skymere, unless you switch that off.")
+        Divide(inks); note("New versions", "GitHub is asked once a day whether there is a newer Skymere, unless you switch that off. With notifications on, also while the app is closed.")
         Divide(inks); note("Nothing else", "No ads, no sign-ups, no tracking.", "$HOME/blob/main/PRIVACY.md")
     }
     Label("Skymere", inks); Card(inks) {

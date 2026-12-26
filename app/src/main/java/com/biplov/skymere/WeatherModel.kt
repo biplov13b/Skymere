@@ -22,7 +22,8 @@ import java.time.ZoneOffset
 /** Saved places and their weather. Used from the interface thread; files and network run on [io]. */
 class WeatherModel(private val store: Store, private val service: Service, private val clock: () -> Long = System::currentTimeMillis,
                    private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(4), private val device: suspend () -> Place? = { null },
-                   /** False for a list that is only looked at, as when a widget asks for its city. */ private val keep: Boolean = true) : ViewModel() {
+                   /** False for a list that is only looked at, as when a widget asks for its city. */ private val keep: Boolean = true,
+                   /** Called when the list or the open place has been saved. */ private val saved: () -> Unit = {}) : ViewModel() {
     val places = mutableStateListOf<Place>()
     var current by mutableStateOf<Place?>(null); private set
     /** The time, refreshed by [tick]. */
@@ -71,7 +72,10 @@ class WeatherModel(private val store: Store, private val service: Service, priva
     /** Someone new is still on the welcome page. Until they choose, nothing is looked up. */
     val greeting get() = !settings.welcomed && places.isEmpty()
     /** The welcome page is done. What comes next was chosen there. */
-    fun welcomed() { looked = true; if (!settings.welcomed) choose(settings.copy(welcomed = true)) }
+    fun welcomed() { looked = true; if (!settings.welcomed) choose(settings.copy(welcomed = true, seen = Settings.NEWS)) }
+    /** An older version was here before this one, so there is something to tell. */
+    val news get() = !greeting && settings.seen < Settings.NEWS
+    fun toldNews() { if (settings.seen < Settings.NEWS) choose(settings.copy(seen = Settings.NEWS)) }
     /** Looks by itself only for someone new, never after the last city was removed. */
     private var looked = places.isNotEmpty()
 
@@ -90,7 +94,7 @@ class WeatherModel(private val store: Store, private val service: Service, priva
     fun moveTo(p: Place, to: Int) { val from = places.indexOfFirst { it.id == p.id }; if (from >= 0) move(p, to - from) }
     /** Moves a place [by] steps in the list. */
     fun move(p: Place, by: Int) { val from = places.indexOfFirst { it.id == p.id }; val to = from + by; if (from < 0 || to !in places.indices) return; places.add(to, places.removeAt(from)); remember() }
-    private fun remember() { if (keep) viewModelScope.launch(io) { synchronized(store) { store.save(places.toList(), current?.id) } } }
+    private fun remember() { if (keep) viewModelScope.launch(io) { synchronized(store) { store.save(places.toList(), current?.id) }; saved.invoke() } }
 
     /** The app came to the front. */
     fun resume() {

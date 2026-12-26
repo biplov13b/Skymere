@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.biplov.skymere.ui.App
 import org.junit.Assert.*
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -33,8 +34,8 @@ internal val names = listOf("Shillong", "Llanfairpwllgwyngyllgogerychwyrndrobwll
 /** Air quality for the first three days only, as far as the real service reaches on a bad day. */
 internal val AIR = (0 until 72).let { h -> """{"hourly":{"time":[${h.joinToString { (1798050600L + it * 3600).toString() }}],"us_aqi":[${h.joinToString { (90 + it).toString() }}]}}""" }
 internal fun read(n: String) = ScreenTest::class.java.getResource("/api/$n.json")!!.readText()
-internal fun model(count: Int, fail: Trouble? = null, here: String = """{"city":"Leh","region":"Ladakh","country":"India","latitude":"34.17","longitude":"77.58"}""", new: Boolean = false): WeatherModel {
-    val store = Store(Files.createTempDirectory("lake").toFile()); if (!new) store.save(Settings(welcomed = true))
+internal fun model(count: Int, fail: Trouble? = null, here: String = """{"city":"Leh","region":"Ladakh","country":"India","latitude":"34.17","longitude":"77.58"}""", new: Boolean = false, old: Boolean = false): WeatherModel {
+    val store = Store(Files.createTempDirectory("lake").toFile()); if (!new) store.save(Settings(welcomed = true, seen = if (old) 0 else Settings.NEWS))
     val texts = listOf("mumbai", "tromso", "mcmurdo").filter { "hourly" in read(it) }.map(::read); var n = 0
     val m = WeatherModel(store, Service { u -> fail?.let { throw ServiceException(it) }; if ("search" in u) read("leh") else if ("geojs" in u) here else if ("air-quality" in u) AIR else synchronized(names) { texts[n++ % texts.size] } }, { NOW }, Dispatchers.Main)
     val all = FAMOUS.take(3).map { it.place } + names.mapIndexed { i, x -> Place(50L + i, x, "Meghalaya", "India", 25.5 + i, 91.8) }
@@ -57,6 +58,7 @@ internal fun saveTrue(name: String, a: ComponentActivity) {
 abstract class ScreenTest {
     @get:Rule val ui = createEmptyComposeRule()
     protected var shown: ActivityController<*>? = null
+    @Before fun begin() = finishLeftovers()
     /** A screen left open would keep the next test waiting. */
     @After fun close() { shown?.pause()?.stop()?.destroy(); RuntimeEnvironment.setFontScale(1f) }
     protected fun app(m: WeatherModel, window: String = PHONE, open: Boolean = true, updates: com.biplov.skymere.update.Updates? = null, painter: com.biplov.skymere.gl.Painter? = null): ComponentActivity {

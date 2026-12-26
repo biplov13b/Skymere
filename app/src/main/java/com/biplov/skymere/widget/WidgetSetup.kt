@@ -50,21 +50,21 @@ class WidgetSetup : ComponentActivity() {
         val id = intent.getIntExtra(EXTRA_APPWIDGET_ID, 0); val answer = Intent().putExtra(EXTRA_APPWIDGET_ID, id)
         setResult(RESULT_CANCELED, answer); if (id == 0) return finish() // leaving without a choice places no widget
         model.phone = phoneUnits(this)
-        setContent { WhichCity(model) { Widgets.choose(applicationContext, id, it); setResult(RESULT_OK, answer); finish() } }
+        setContent { WhichCity(model, "Which city should this widget show?") { Widgets.choose(applicationContext, id, it); setResult(RESULT_OK, answer); finish() } }
     }
 }
 
-/** The saved cities and the search on a page of their own. */
+/** The saved cities and the search on a page of their own, under the question [asks]. [seek] puts the cursor into the search. */
 @Composable
-internal fun WhichCity(model: WeatherModel, onChoose: (Place) -> Unit) = CompositionLocalProvider(LocalGrey provides model.settings.grey) {
-    val inks = remember { val p = model.current; val f = p?.let(model::forecast); Inks4(SceneMotion(if (p == null) Sample.greeting else sceneOf(p, f, model.now), hourNow(model)).palette(model.settings.grey)) }
+internal fun WhichCity(model: WeatherModel, asks: String, seek: Boolean = false, grey: Boolean = model.settings.grey, onChoose: (Place) -> Unit) = CompositionLocalProvider(LocalGrey provides grey) {
+    val inks = remember { val p = model.current; val f = p?.let(model::forecast); Inks4(SceneMotion(if (p == null) Sample.greeting else sceneOf(p, f, model.now), hourNow(model)).palette(grey)) }
     val context = LocalContext.current; val before = remember { model.visit }
     LaunchedEffect(model.visit) { if (model.visit != before) model.current?.let(onChoose) } // the city the user is in has been found
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.find() }
     Box(Modifier.fillMaxSize().background(lerp(inks.dark, inks.mid, .3f)).safeDrawingPadding().padding(horizontal = 24.dp), Alignment.TopCenter) {
         Column(Modifier.width(292.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f))) { // as wide as the list
-            BasicText("Which city should this widget show?", Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp).semantics { heading() }, TextStyle(inks.light, 24.sp, FontWeight.Medium, fontFamily = Sans, lineHeight = 30.sp))
-            CityMenu(model, inks, true, { 1f }, false, null, onNear = { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) model.find() else ask.launch(ACCESS_COARSE_LOCATION) }, onOpen = onChoose)
+            BasicText(asks, Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp).semantics { heading() }, TextStyle(inks.light, 24.sp, FontWeight.Medium, fontFamily = Sans, lineHeight = 30.sp))
+            CityMenu(model, inks, true, { 1f }, false, null, seek = seek, onNear = { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) model.find() else ask.launch(ACCESS_COARSE_LOCATION) }, onOpen = onChoose)
         }
     }
 }

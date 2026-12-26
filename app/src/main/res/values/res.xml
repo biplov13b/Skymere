@@ -8,6 +8,9 @@
     <string name="widget_previous">Previous hour</string>
     <string name="widget_next">Next hour</string>
     <string name="widget_refresh">Refresh the weather</string>
+    <string name="wallpaper">Skymere wallpaper</string>
+    <string name="wallpaper_about">A city\'s weather over a little lake</string>
+    <string name="wallpaper_author">Biplov</string>
     <color name="night">#08142A</color>
     <color name="night_grey">#131313</color>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">

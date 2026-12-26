@@ -57,6 +57,9 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
         if (abs(hoursPerSecond) > 2) { thrown = hoursPerSecond.coerceIn(-70.0, 70.0); settle(hour + hoursPerSecond * .32) } else settle(target)
     }
     fun glideTo(to: Double) = settle(to)
+    /** Is at once at another hour, for a scene that nobody was looking at. */
+    fun leapTo(to: Double) { settle(to); leap = true }
+    @Volatile private var leap = false
     private fun settle(to: Double) { target = floor(to + .5).coerceIn(0.0, day.last.toDouble()); mode = Mode.FLING }
     /** Opens a place at [to]. Its temperature appears at once when there was none before. */
     fun show(next: ScenePlace, to: Double = target) { if (!place.known) jump = true; place = next; settle(to) }
@@ -81,6 +84,7 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
     fun step(seconds: Double) {
         val dt = seconds.coerceIn(0.0, .06); clock += dt; owed += dt
         if (still) { owed = 0.0; hour = target.coerceIn(0.0, day.last.toDouble()); speed = 0.0; if (!dragging) mode = Mode.REST; press = 0.0; temperature = shownTemp(); rolling = 0.0 }
+        if (leap) { leap = false; hour = target.coerceIn(0.0, day.last.toDouble()); speed = 0.0; mode = Mode.REST; jump = true }
         if (jump) { jump = false; temperature = shownTemp(); rolling = 0.0 }
         if (thrown != 0.0) { speed = thrown; thrown = 0.0 }
         while (owed >= DT) {

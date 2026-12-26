@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +38,7 @@ import com.biplov.skymere.scene.Sample.on
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import java.time.LocalDate
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Everything in a small phone is laid out as on one this wide, then drawn smaller. */
@@ -58,6 +60,8 @@ internal abstract class Mini(val title: String, val says: String, protected val 
     var press by mutableFloatStateOf(0f); private set
     /** The name with its arrow, in real pixels. */
     var head by mutableStateOf(IntSize.Zero)
+    /** Only the scene, without the app's own words. */
+    open val bare get() = false
     private val spare = arrayOfNulls<Bitmap>(3); private var turn = 0
 
     open fun rest() { motion = SceneMotion(home, hour0); press = 0f; veil = 0f }
@@ -136,6 +140,52 @@ internal class CityMini : Mini("Tap the name for cities", "Search, switch, or le
     }
 }
 
+/** The scene as the live wallpaper: the day goes by behind a home screen, and its pages turn over it. In an app that is black and white itself it is [grey] throughout. */
+internal class WallpaperMini(private val grey: Boolean = false) : Mini("Keep it on your home screen", "Set the scene as your live wallpaper.", Sample.harbour, 16.0) {
+    private var page by mutableFloatStateOf(0f)
+    override val bare get() = true
+    override fun rest() { super.rest(); page = 0f; motion.grey = grey }
+    init { motion.grey = grey }
+    private suspend fun pass(from: Double, to: Double, ms: Int) { motion.drag(from); run(ms) { motion.drag(from + (to - from) * it) }; motion.release() }
+    private suspend fun turn(on: Boolean) { val a = Offset(if (on) .8f else .2f, .62f); val b = Offset(1 - a.x, a.y); down(a); slide(b, 480) { page = ((if (on) a.x - it.x else b.x - it.x) / .6f).coerceIn(0f, 1f) }; page = if (on) 1f else 0f; up() }
+    override suspend fun play(scope: CoroutineScope) {
+        delay(600); pass(16.0, 21.0, 3400); delay(500); turn(true); delay(700); turn(false); delay(500)
+        if (!grey) { motion.grey = true; delay(1700); motion.grey = false; delay(700) }
+        pass(21.0, 16.0, 2200); delay(700)
+    }
+    @Composable override fun Over(l: SceneLayout) {
+        val ten by remember { derivedStateOf { (hour.coerceIn(0f, 23.9f) * 6 + .01f).toInt() } }; val inks = tones; val edge = Shadow(inks.dark.copy(alpha = .7f), blurRadius = with(LocalDensity.current) { 8.dp.toPx() })
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText("Friday, January 1", style = TextStyle(inks.light, 19.sp, FontWeight.Medium, fontFamily = Sans, shadow = edge), maxLines = 1)
+                BasicText("${(ten / 6 + 11) % 12 + 1}:${ten % 6}0", style = TextStyle(inks.light, 72.sp, FontWeight.Medium, fontFamily = Sans, shadow = edge, lineHeight = 80.sp), maxLines = 1)
+            }
+            for (i in 0..1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 218.dp).fillMaxWidth().graphicsLayer { translationX = (i - page) * size.width }, Arrangement.SpaceEvenly) { for (a in (if (i == 0) listOf(Thing.CALENDAR, Thing.PHOTOS, Thing.MUSIC, Thing.CLOCK) else listOf(Thing.MUSIC, Thing.CAMERA, Thing.GLOBE, Thing.PHOTOS))) Icon(a, inks) }
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 196.dp), Arrangement.spacedBy(8.dp)) { for (i in 0..1) Box(Modifier.size(7.dp).graphicsLayer { alpha = 1 - .6f * kotlin.math.abs(page - i) }.background(inks.light, CircleShape)) }
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp).fillMaxWidth(), Arrangement.SpaceEvenly) { for (a in listOf(Thing.PHONE, Thing.CHAT, Thing.GLOBE, Thing.CAMERA)) Icon(a, inks) }
+            Row(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 34.dp).fillMaxWidth().height(54.dp).background(inks.light, CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Line(Sign.SEARCH, inks.dark, width = 22.dp) }
+        }
+    }
+    private enum class Thing { PHONE, CHAT, GLOBE, CAMERA, CALENDAR, PHOTOS, MUSIC, CLOCK }
+    /** An app of nobody in particular. */
+    @Composable private fun Icon(a: Thing, inks: Tones) = Canvas(Modifier.size(62.dp)) {
+        drawCircle(inks.mix(inks.light, inks.soft, .55f)); val u = size.width / 40; val pen = Stroke(2 * u, cap = StrokeCap.Round, join = StrokeJoin.Round); val c = inks.dark
+        fun p(x: Float, y: Float) = Offset((x + 10) * u, (y + 10) * u)
+        fun line(vararg q: Float) = drawPath(Path().apply { p(q[0], q[1]).let { moveTo(it.x, it.y) }; for (i in 2 until q.size step 2) p(q[i], q[i + 1]).let { lineTo(it.x, it.y) } }, c, style = pen)
+        fun box(x: Float, y: Float, w: Float, h: Float, r: Float) = drawRoundRect(c, p(x, y), Size(w * u, h * u), CornerRadius(r * u), style = pen)
+        when (a) {
+            Thing.PHONE -> { box(5.5f, 2f, 9f, 16f, 2.4f); line(9f, 15.2f, 11f, 15.2f) }
+            Thing.CHAT -> { box(2.5f, 3.5f, 15f, 10.5f, 3f); line(6.5f, 14f, 6.5f, 17.5f, 10.5f, 14f) }
+            Thing.GLOBE -> { drawCircle(c, 7.5f * u, p(10f, 10f), style = pen); drawOval(c, p(6.8f, 2.5f), Size(6.4f * u, 15 * u), style = pen); line(2.5f, 10f, 17.5f, 10f) }
+            Thing.CAMERA -> { box(2.5f, 5.5f, 15f, 11f, 2.6f); drawCircle(c, 3 * u, p(10f, 11f), style = pen); line(7f, 5.5f, 8.2f, 3.4f, 11.8f, 3.4f, 13f, 5.5f) }
+            Thing.CALENDAR -> { box(3.2f, 4.2f, 13.6f, 12.8f, 2.4f); line(3.2f, 8.6f, 16.8f, 8.6f); line(7f, 2.6f, 7f, 5.6f); line(13f, 2.6f, 13f, 5.6f) }
+            Thing.PHOTOS -> { box(2.8f, 3.8f, 14.4f, 12.8f, 2.4f); line(3.4f, 14.4f, 8f, 9.4f, 11f, 12.4f, 13.2f, 10.4f, 16.6f, 13.8f) }
+            Thing.MUSIC -> { drawCircle(c, 2.4f * u, p(6f, 15f), style = pen); drawCircle(c, 2.4f * u, p(14.4f, 13.4f), style = pen); line(8.4f, 15f, 8.4f, 5f, 16.8f, 3.2f, 16.8f, 13.4f) }
+            Thing.CLOCK -> { drawCircle(c, 7.5f * u, p(10f, 10f), style = pen); line(10f, 5.8f, 10f, 10f, 13f, 11.8f) }
+        }
+    }
+}
+
 internal class GreyMini : Mini("Go black and white", "It's the first switch in the settings.", Sample.places[6].on(Sample.clear), 16.0) {
     private var page by mutableFloatStateOf(0f); private var on by mutableStateOf(true)
     override fun rest() { super.rest(); page = 0f; on = true; motion.grey = true }
@@ -166,7 +216,9 @@ internal class GreyMini : Mini("Go black and white", "It's the first switch in t
 internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
     val real = LocalDensity.current; val small = Density(w / WIDTH, 1f)
     val measurer = rememberTextMeasurer(); val name = remember(p, w) { maxOf(measurer.measure(p.motion.place.name, NameStyle, maxLines = 1, density = small).size.width + with(small) { HEAD.roundToPx() }, measurer.measure("Sunset 6:06 pm", TextStyle(fontSize = 17.sp, fontFamily = Sans), maxLines = 1, density = small).size.width) }
-    val l = remember(p, w, h, name) { SceneLayout.of(w, h, small.density, Insets(top = (30 * small.density).roundToInt()), name) }
+    val l = remember(p, w, h, name) { Insets(top = (30 * small.density).roundToInt()).let { if (p.bare) SceneLayout.wallpaper(w, h, small.density, it) else SceneLayout.of(w, h, small.density, it, name).let { l ->
+        // On a very small phone the temperature shrinks further, until it stands clear of the name.
+        val room = l.digitsRight - l.nameX - ceil(name / l.cell.toFloat()).toInt() - 8; val most = Digits.room(p.motion.day); if (most * l.digitScale <= room) l else (room / most.toDouble()).coerceAtLeast(.25).let { l.copy(digitScale = it, digitsLeft = l.digitsRight - (most * it).toInt()) } } } }
     SideEffect { p.layout = l }
     val round = RoundedCornerShape(with(real) { (w * .115f).toDp() })
     Box(modifier.size(with(real) { w.toDp() }, with(real) { h.toDp() }).clip(round)) { CompositionLocalProvider(LocalDensity provides small) {
@@ -181,13 +233,13 @@ internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
             }
         }
         val place = p.motion.place; val at = p.hour.roundToInt().coerceIn(0, 24)
-        Column(Modifier.offset { cells(l.nameX, l.nameY) }) {
+        if (!p.bare) Column(Modifier.offset { cells(l.nameX, l.nameY) }) {
             Row(Modifier.onSizeChanged { p.head = it }.drawBehind { if (p.veil > 0) { val a = (p.veil * 2).coerceAtMost(1f); drawRoundRect(p.tones.dark, Offset(-PILL_X.toPx(), -PILL_Y.toPx()), Size(size.width + (PILL_X + PILL_END).toPx(), size.height + 2 * PILL_Y.toPx()), CornerRadius(18.dp.toPx()), alpha = a) } }, verticalAlignment = Alignment.CenterVertically) {
                 BasicText(place.name, style = NameStyle, maxLines = 1, color = { p.tones.light }); Line(Sign.DOWN, p.tones.light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * p.veil })
             }
             Words(place.day.label(at.toDouble(), false), 17.sp, Modifier.padding(top = 3.dp).graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }) { p.tones.light }
         }
-        Gear({ p.head.height }, { p.veil }, p.tones.light, p.tones.dark, Color.Transparent, Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(p.head.width, 0) })
+        if (!p.bare) Gear({ p.head.height }, { p.veil }, p.tones.light, p.tones.dark, Color.Transparent, Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(p.head.width, 0) })
         p.Over(l)
         Box(Modifier.offset { IntOffset((p.finger.x * w - 29.dp.toPx()).roundToInt(), (p.finger.y * h - 29.dp.toPx()).roundToInt()) }.size(58.dp).graphicsLayer { alpha = p.press; scaleX = 1.25f - .25f * p.press; scaleY = scaleX }
             .background(Color.White.copy(alpha = .4f), CircleShape).border(2.5.dp, Color.White.copy(alpha = .85f), CircleShape))

@@ -44,15 +44,18 @@ Skymere shows the weather as a small pixel-art picture. It changes with the city
 
 ## Features
 
-- **A picture for each place.** Every city gets its own scene, shaped by facts about it such as height, sea, yearly rain and country. The same place always looks the same.
+- **A picture for each place.** Every city gets its own scene, shaped by facts about it such as height, sea, yearly rain and country. The same place always looks the same. More cities get artwork of their own over time: [ask for yours](https://github.com/biplov13b/Skymere/issues/new?template=city_request.yml).
 - **Drag through the day.** Move sideways on the picture or the chart. Shortly after you let go, the scene returns to the present hour.
 - **Real light.** Day and night follow the sunrise and sunset of the place, including places where the sun stays up or down all day.
 - **The next 7 days.** Swipe up for low, high and chance of rain. Tap a day to see it in the scene.
 - **Details for the chosen hour.** Rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
 - **City menu.** Tap the city name to search, switch, sort or remove cities. "City I'm in" finds your city for you.
 - **Two widgets.** A large one with buttons for the hour before and after, which can be made larger, and a small one with the weather now. Each asks for its city when you place it.
+- **Live wallpaper.** The moving scene on your home screen, for the city you open in the app or one of its own, in color or in black and white. Set it up in the app's settings or in your phone's list of live wallpapers.
+- **Weather notification.** The weather now in one quiet line, and the next rain when you open it. It makes no sound and is not on the lock screen. Swipe it away and it comes back the next morning. To turn it off for good, hold it and use Android's own switch.
+- **Precipitation alerts.** One notification about an hour before rain, snow or a thunderstorm is likely, if you switch them on in the settings.
 - **Black and white.** One switch turns the whole app and its widgets to shades of grey.
-- **Settings.** Units, the look, About and a check for new versions.
+- **Settings.** Units, the look, notifications, About and a check for new versions.
 - **Works with what it has.** The last forecast stays on the phone and is shown when there is no internet.
 - **Phones and tablets**, upright or on their side. The app follows Android's "remove animations" setting and has descriptions for screen readers.
 

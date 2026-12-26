@@ -85,7 +85,7 @@ class ScreenDump : ScreenTest() {
         assertEquals("Leh", m.current?.name); assertEquals("Ladakh", m.current?.region); assertTrue(m.current!!.id > 0); save("first", a)
     }
     @Test fun firstOpeningWithoutInternet() { val m = model(0, Trouble.UNREACHABLE); val a = app(m, open = false); m.resume(); settle(); assertNull(m.current); ui.onNodeWithText("Try again").assertExists(); save("first-offline", a) }
-    @Test fun old() { val s = Store(Files.createTempDirectory("lake").toFile()); val p = FAMOUS[0].place; s.save(listOf(p), p.id); s.save(p.id, read("mumbai"), NOW - 3 * 3_600_000)
+    @Test fun old() { val s = Store(Files.createTempDirectory("lake").toFile()); s.save(Settings(welcomed = true, seen = Settings.NEWS)); val p = FAMOUS[0].place; s.save(listOf(p), p.id); s.save(p.id, read("mumbai"), NOW - 3 * 3_600_000)
         save("old", app(WeatherModel(s, Service { throw ServiceException(Trouble.UNREACHABLE) }, { NOW }, Dispatchers.Main), open = false)) }
     @Test fun bigText() { RuntimeEnvironment.setFontScale(2f); save("bigtext", app(model(5))) }
     @Test fun landscape() = save("landscape", app(model(5), SIDE))

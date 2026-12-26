@@ -31,6 +31,28 @@ internal val REAL = listOf(
     Real("Shimla", "Himachal Pradesh", "India", 169578, Facts(2132, 2252, 0, 1430, 5, 19)), Real("Udaipur", "Rajasthan", "India", 451100, Facts(585, 878, 0, 941, 18, 33)),
     Real("Imphal", "Manipur", "India", 268243, Facts(780, 1297, 0, 1272, 14, 25)), Real("Kakinada", "Andhra Pradesh", "India", 443028, Facts(6, 47, 5, 1245, 23, 30)),
     Real("Patna", "Bihar", "India", 1684222, Facts(55, 59, 0, 1030, 16, 31)), Real("Kochi", "Kerala", "India", 604696, Facts(7, 101, 11, 2951, 25, 28)))
+internal val WORLD = listOf(
+    Real("Denver", "Colorado", "United States", 715522, Facts(1612, 1800, 0, 430, 0, 24)),
+    Real("Salina", "Kansas", "United States", 46889, Facts(373, 430, 0, 780, -1, 27)),
+    Real("Melbourne", "Victoria", "Australia", 4917750, Facts(25, 140, 5, 620, 10, 21)),
+    Real("Dubbo", "New South Wales", "Australia", 38943, Facts(265, 330, 0, 590, 9, 26)),
+    Real("Himeji", "Hyogo", "Japan", 481493, Facts(15, 420, 1, 1300, 5, 28)),
+    Real("Miyajima", "Hiroshima", "Japan", 12000, Facts(10, 480, 8, 1600, 5, 28)),
+    Real("Xi'an", "Shaanxi", "China", 6501190, Facts(400, 640, 0, 560, 1, 27)),
+    Real("Munich", "Bavaria", "Germany", 1260391, Facts(520, 640, 0, 950, 0, 19)),
+    Real("Edinburgh", "Scotland", "United Kingdom", 464990, Facts(47, 260, 4, 700, 4, 15)),
+    Real("Bergen", "Vestland", "Norway", 213585, Facts(12, 640, 5, 2600, 2, 16)),
+    Real("Santorini", "South Aegean", "Greece", 15550, Facts(200, 400, 10, 370, 11, 25)),
+    Real("Lisbon", "Lisbon", "Portugal", 517802, Facts(45, 210, 5, 770, 11, 23)),
+    Real("Oaxaca", "Oaxaca", "Mexico", 262566, Facts(1555, 1980, 0, 730, 17, 22)),
+    Real("Merida", "Yucatan", "Mexico", 777615, Facts(10, 20, 0, 1000, 23, 29)),
+    Real("Cartagena", "Bolivar", "Colombia", 952024, Facts(3, 60, 8, 1050, 27, 29)),
+    Real("Isfahan", "Isfahan", "Iran", 1547164, Facts(1570, 1900, 0, 320, 4, 29)),
+    Real("Doha", "Doha", "Qatar", 1186023, Facts(10, 20, 6, 75, 18, 36)),
+    Real("Ubud", "Bali", "Indonesia", 30000, Facts(200, 520, 0, 2100, 25, 27)),
+    Real("Djenne", "Mopti", "Mali", 26267, Facts(270, 280, 0, 520, 24, 33)),
+    Real("Quebec", "Quebec", "Canada", 528595, Facts(60, 220, 0, 1180, -12, 19)),
+    Real("Ipoh", "Perak", "Malaysia", 657892, Facts(40, 300, 0, 2400, 26, 28)))
 
 /** Saves the inputs of many frames, so they can be drawn with the app's own shaders on a computer. */
 class FrameDump {

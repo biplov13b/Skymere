@@ -56,7 +56,7 @@ internal fun Pixels(art: List<String>, firstInk: () -> Color, secondInk: () -> C
 }
 
 /** The signs on controls. These are smooth on purpose: pixels are for the weather and the scene, not for the things people press. */
-internal enum class Sign { DOWN, TICK, SEARCH, CROSS, GRIP, PIN, GEAR, BACK, NEXT, MAIL, CUP, OUT, CODE, LOAD, GITHUB, PLAY }
+internal enum class Sign { DOWN, TICK, SEARCH, CROSS, GRIP, PIN, GEAR, BACK, NEXT, MAIL, CUP, OUT, CODE, LOAD, GITHUB, PLAY, PLUS, STAR }
 /** The warm dot and heart, the only colour here that is not the scene's. */
 internal val NEWS = Color(0xFFFB7185)
 /** True while the app is shown in black and white. */
@@ -76,6 +76,7 @@ internal fun Line(sign: Sign, color: Color, modifier: Modifier = Modifier, width
         Sign.DOWN -> path(5f, 7.5f, 10f, 12.5f, 15f, 7.5f)
         Sign.TICK -> path(4.5f, 10.5f, 8.5f, 14.5f, 16f, 5.5f)
         Sign.SEARCH -> { drawCircle(color, 5.5f * u, Offset(9 * u, 9 * u), style = pen); path(13.2f, 13.2f, 17f, 17f) }
+        Sign.PLUS -> { path(10f, 3.5f, 10f, 16.5f); path(3.5f, 10f, 16.5f, 10f) }
         Sign.CROSS -> { path(5f, 5f, 15f, 15f); path(15f, 5f, 5f, 15f) }
         Sign.GRIP -> { path(3f, 7f, 17f, 7f); path(3f, 13f, 17f, 13f) }
         Sign.BACK -> path(12.5f, 4.5f, 7f, 10f, 12.5f, 15.5f)
@@ -91,6 +92,7 @@ internal fun Line(sign: Sign, color: Color, modifier: Modifier = Modifier, width
         Sign.CODE -> { path(6f, 5.5f, 1.8f, 10f, 6f, 14.5f); path(14f, 5.5f, 18.2f, 10f, 14f, 14.5f); path(11.5f, 4f, 8.5f, 16f) }
         Sign.LOAD -> { path(10f, 3f, 10f, 12.5f); path(6f, 8.7f, 10f, 12.7f, 14f, 8.7f); path(4f, 16.8f, 16f, 16.8f) }
         Sign.PLAY -> { drawCircle(color, 8f * u, Offset(10 * u, 10 * u), style = pen); path(8.3f, 6.8f, 13.2f, 10f, 8.3f, 13.2f, 8.3f, 6.8f) }
+        Sign.STAR -> drawPath(Path().apply { moveTo(10 * u, 2.4f * u); for ((x, y) in listOf(17.6f to 10f, 10f to 17.6f, 2.4f to 10f, 10f to 2.4f)) quadraticTo(10 * u, 10 * u, x * u, y * u); close() }, color, style = pen)
         Sign.GITHUB -> scale(u * 20 / 24, u * 20 / 24, Offset.Zero) { drawPath(CAT, color) }
         Sign.PIN -> {
             drawPath(Path().apply { moveTo(10 * u, 18 * u); cubicTo(6 * u, 13.5f * u, 4 * u, 11 * u, 4 * u, 8 * u); cubicTo(4 * u, 0f, 16 * u, 0f, 16 * u, 8 * u); cubicTo(16 * u, 11 * u, 14 * u, 13.5f * u, 10 * u, 18 * u); close() }, color, style = pen)

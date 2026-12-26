@@ -23,9 +23,11 @@ import android.widget.RemoteViews
 import com.biplov.skymere.data.*
 import com.biplov.skymere.gl.GlPainter
 import com.biplov.skymere.gl.Painter
+import com.biplov.skymere.notice.WeatherNotice
 import com.biplov.skymere.scene.Sample
 import com.biplov.skymere.scene.Sky
 import com.biplov.skymere.ui.hourName
+import com.biplov.skymere.wallpaper.Wallpapers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,7 +67,7 @@ class LargeWidget : SkyWidget()
 /** Only the present weather. */
 class SmallWidget : SkyWidget()
 
-/** Fetches weather for the widgets: every half hour, or at once for a widget whose button was tapped. */
+/** Fetches weather for the widgets, the live wallpaper and the notifications: every half hour, or at once for a widget whose button was tapped. */
 class WidgetJob : JobService() {
     private val running = ConcurrentHashMap<Int, Job>()
     override fun onStartJob(p: JobParameters): Boolean {
@@ -110,11 +112,19 @@ internal object Widgets {
     fun city(c: Context, id: Int): Place? = store(c).widgets()[id]
     /** Gives a widget its city, draws it with what is known and asks for the rest. */
     fun choose(c: Context, id: Int, p: Place) { store(c).widgets { it + (id to p) }; hours -= id; scope.launch { keepFresh(c); if (fresh(store(c), p)) { draw(c, listOf(id), quick = true); draw(c, listOf(id)) } else refresh(c, id) } }
+    /** Asks for the wallpaper's weather when it is an hour old, but not again and again when that does not work. */
+    fun freshWallpaper(c: Context) {
+        val s = store(c); val p = Wallpapers.city(s) ?: return; val own = s.wallpaper()?.place != null; if (fresh(s, p) && (p.city != null || p.facts != null || !own) || clock() - askedAt in 0 until PAUSE_MS && askedFor == p.id || jobs(c).getPendingJob(WALLPAPER) != null) return
+        askedAt = clock(); askedFor = p.id; jobs(c).schedule(job(c, WALLPAPER).setExtras(PersistableBundle().apply { putInt(WidgetJob.ID, -1) }).build())
+    }
+    @Volatile private var askedAt = 0L; @Volatile private var askedFor = 0L
     private fun fresh(s: Store, p: Place) = s.forecast(p.id)?.let { clock() - it.fetchedAt in 0 until HOUR_MS } == true
-    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; waiting -= id; returns.remove(id)?.cancel(); settling.remove(id)?.cancel() }; if (all(c).isEmpty()) jobs(c).cancel(REGULAR) }
+    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; waiting -= id; returns.remove(id)?.cancel(); settling.remove(id)?.cancel() }; if (idle(c)) jobs(c).cancel(REGULAR) }
+    /** Nothing outside the app needs weather. */
+    private fun idle(c: Context) = all(c).isEmpty() && !Wallpapers.inUse(c) && !WeatherNotice.wanted(c)
     fun renumber(c: Context, new: Map<Int, Int>) = store(c).widgets { old -> old.mapKeys { new[it.key] ?: it.key } }
     /** After a visit to the app its settings or the weather may have changed. */
-    fun drawAll(c: Context) { val app = c.applicationContext; scope.launch { all(app).let { if (it.isNotEmpty()) { keepFresh(app); draw(app, it) } } } }
+    fun drawAll(c: Context) { val app = c.applicationContext; Wallpapers.changed(); scope.launch { WeatherNotice.tell(app); all(app).let { if (it.isNotEmpty()) { keepFresh(app); draw(app, it) } } } }
 
     /** Moves to the hour before or after the one [shown], which is behind the clock when a new hour has just begun. Two seconds after the last tap the present hour comes back. */
     suspend fun step(c: Context, id: Int, by: Int, shown: Int = 24) { steps.withLock { // taps one after the other, however fast they come
@@ -147,15 +157,16 @@ internal object Widgets {
     @Suppress("DEPRECATION") private fun online(c: Context) = c.getSystemService(ConnectivityManager::class.java).let { m -> m.allNetworks.any { m.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } }
     private fun jobs(c: Context) = c.getSystemService(JobScheduler::class.java)
 
-    /** Fetches the weather for [asked], or for every widget whose weather is an hour old when that is 0, and draws them. */
+    /** Fetches the weather for [asked], or when that is 0 for every widget, the wallpaper and the notifications if theirs is an hour old, and draws them. The wallpaper alone is -1. */
     suspend fun fetch(c: Context, asked: Int) {
-        asking += asked; val s = store(c); val cities = s.widgets(); val wanted = if (asked == 0) cities.values else listOfNotNull(cities[asked]); val troubles = HashMap<Long, Trouble>()
+        if (asked == 0 && idle(c)) return jobs(c).cancel(REGULAR)
+        asking += asked; val s = store(c); val cities = s.widgets(); val wall = if (asked == -1 || asked == 0 && Wallpapers.inUse(c)) Wallpapers.city(s) else null; val here = if (asked == 0 && WeatherNotice.wanted(c)) s.here() else null; val wanted = if (asked == 0) cities.values + listOfNotNull(wall, here) else listOfNotNull(cities[asked], wall); val troubles = HashMap<Long, Trouble>()
         for (p in wanted.distinctBy { it.id }) {
-            if (asked == 0 && fresh(s, p)) continue
-            try { val text = forecast(p); try { Forecast(text, 0) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; s.save(p.id, text, clock()) } catch (e: ServiceException) { Log.w("Skymere", "No weather for a widget", e); troubles[p.id] = e.trouble; continue }
-            if (p.city == null && p.facts == null) try { val facts = service.facts(p, Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).year - 1); s.widgets { all -> all.mapValues { (_, q) -> if (q.id == p.id) q.copy(facts = facts) else q } } } catch (_: ServiceException) {}
+            if (asked > 0 || !fresh(s, p)) try { val text = forecast(p); try { Forecast(text, 0) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; s.save(p.id, text, clock()) } catch (e: ServiceException) { Log.w("Skymere", "No weather for a widget", e); troubles[p.id] = e.trouble; continue }
+            val own = s.wallpaper()?.place?.id == p.id || cities.values.any { it.id == p.id } // the app asks for those of its own cities
+            if (own && p.city == null && p.facts == null) try { val facts = service.facts(p, Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).year - 1); s.widgets { all -> all.mapValues { (_, q) -> if (q.id == p.id) q.copy(facts = facts) else q } }; s.wallpaper()?.let { if (it.place?.id == p.id) s.save(it.copy(place = it.place.copy(facts = facts))) } } catch (_: ServiceException) {}
         }
-        waiting -= asked; asking -= asked; draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id])
+        waiting -= asked; asking -= asked; Wallpapers.changed(); WeatherNotice.tell(c); if (asked >= 0) draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id])
     }
 
     /** The connection can fail for a moment while Android puts the app to rest, so nobody is told before it has failed [TRIES] times. */
@@ -240,5 +251,7 @@ internal object Widgets {
     private const val TWIN = .1f
     /** The time after the last change of size, between two tries to get the weather, and until a widget no longer waits for work that has not begun. */
     private const val SETTLE_MS = 350L; private const val AGAIN_MS = 1500L; private const val TRIES = 3; private const val PATIENCE_MS = 8000L
-    private const val REGULAR = 1; private const val AT_ONCE = 1000
+    private const val REGULAR = 1; private const val WALLPAPER = 2; private const val AT_ONCE = 1000
+    /** Between two tries to get weather for the wallpaper. */
+    private const val PAUSE_MS = 10 * 60_000L
 }

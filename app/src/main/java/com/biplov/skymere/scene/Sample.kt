@@ -3,7 +3,7 @@ package com.biplov.skymere.scene
 import com.biplov.skymere.scene.Sky.*
 import kotlin.math.floor
 
-/** What the scene needs to know about a place. Seeds 201 to 209 are the cities with a landmark. Without [known] weather there are no bars and no temperature. */
+/** What the scene needs to know about a place. Seeds from 201 on are the cities with a landmark. Without [known] weather there are no bars and no temperature. */
 class ScenePlace(val name: String, val seed: Int, val day: Day, val train: Boolean = false, val known: Boolean = true, val look: com.biplov.skymere.art.Look? = null)
 
 /** Made-up weather: for the small phones of the welcome, for tests and for checking the artwork. */
@@ -38,6 +38,10 @@ object Sample {
     )
     /** The lake that greets someone new. It has no weather of its own, so it shows no bars and no temperature. */
     val greeting = ScenePlace("Skymere", places[0].seed, day(fair, 0, 0, 6.6, 18.2), known = false)
+    /** The view of the wallpaper on the welcome page. Nothing is written over it. */
+    val harbour = ScenePlace("Harbour", 218, day(fair, 19, 26, 6.9, 17.7), known = false)
+    /** Three views for the What's new page, each with its hour. */
+    val views = listOf(ScenePlace("Morning", 212, day(sunny, 19, 27, 5.7, 20.1), known = false) to 10.0, ScenePlace("Evening", 224, day(sunny, 12, 24, 6.9, 18.0), known = false) to 17.6, ScenePlace("Night", 211, day(sunny, 25, 31, 7.0, 19.1), known = false) to 21.0)
     /** Seven days in Paris, and the chance of rain or snow on each. */
     val week = listOf(day(listOf(24 of CLOUDY), 2, 8, 8.72, 16.97) to 0, day(rainy, 1, 7, 8.72, 16.97) to 90, day(snowy, -1, 5, 8.72, 16.97) to 90, day(sunny, 3, 9, 8.72, 16.97) to 0,
         day(fair, 2, 8, 8.72, 16.97) to 0, day(sunny, 4, 10, 8.72, 16.97) to 0, day(listOf(24 of WIND), 3, 9, 8.72, 16.97) to 0)

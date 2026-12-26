@@ -37,7 +37,7 @@ class UpdateTest {
     @After fun end() { Dispatchers.resetMain(); dir.deleteRecursively() }
 
     @Test fun versionsAreOrderedByNumber() {
-        for ((a, b) in listOf("1.1" to "1.0", "1.10" to "1.9", "2.0" to "1.9.9", "1.0.1" to "1.0", "1.0" to "0.1", "1.1" to "1.1-beta", "1.1-beta" to "1.0")) { assertTrue("$a $b", Release.newer(a, b)); assertFalse("$b $a", Release.newer(b, a)) }
+        for ((a, b) in listOf("1.1" to "1.0", "1.10" to "1.9", "2.0" to "1.9.9", "1.0.1" to "1.0", "1.1.0" to "1.0.1", "1.0" to "0.1", "1.1" to "1.1-beta", "1.1-beta" to "1.0")) { assertTrue("$a $b", Release.newer(a, b)); assertFalse("$b $a", Release.newer(b, a)) }
         assertFalse(Release.newer("1.0", "1")); assertFalse(Release.newer("1", "1.0"))
     }
     @Test fun onlyGitHubIsTrusted() {
@@ -55,6 +55,10 @@ class UpdateTest {
     @Test fun aQuietLookStaysQuiet() {
         answer = { throw IOException() }; val u = updates(); u.daily(); settle(); assertEquals(State.Idle, u.state); u.daily(); settle(); assertEquals("not again at once", 1, asks); time += 3_600_000; u.daily(); settle(); assertEquals(2, asks)
         answer = { Web.Answer(200, release("v1.0")) }; time += 3_600_000; u.daily(); settle(); assertEquals(State.Idle, u.state)
+    }
+    @Test fun aNewVersionCallsOnceAndALookByItselfIsSeen() {
+        val u = updates(); u.daily(); assertTrue(u.quietly); assertEquals(State.Idle, u.state); settle(); assertFalse(u.quietly); assertTrue(u.calls); u.heard(); settle(); assertFalse(u.calls); assertTrue(u.news); assertFalse(updates().calls)
+        answer = { Web.Answer(200, release("v1.2")) }; time += Updates.DAY; u.daily(); settle(); assertTrue("the next one calls again", u.calls); u.check(); assertFalse(u.quietly)
     }
     @Test fun askingAlwaysGetsAnAnswer() {
         val u = updates(); for ((a, says) in listOf<Pair<() -> Web.Answer, String>>({ throw IOException() } to "Can't reach GitHub.", { Web.Answer(403, "") } to "GitHub is busy. Try again later.", { Web.Answer(200, "<html>") } to "Couldn't check. Try again later.")) { answer = a; u.check(); assertEquals(says, (u.state as State.Failed).says) }

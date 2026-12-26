@@ -51,6 +51,9 @@ body:
         - City menu and search
         - Finding my city
         - Weather values that look wrong
+        - Widgets
+        - Live wallpaper
+        - Notifications
         - Settings or updates
         - Something else
     validations:

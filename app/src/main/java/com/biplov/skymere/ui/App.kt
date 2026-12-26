@@ -32,10 +32,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.biplov.skymere.WeatherModel
 import com.biplov.skymere.data.Place.Companion.NOWHERE
 import com.biplov.skymere.data.sceneOf
+import com.biplov.skymere.notice.WeatherNotice
 import com.biplov.skymere.scene.Palette
 import com.biplov.skymere.scene.Sample
 import com.biplov.skymere.scene.SceneLayout
 import com.biplov.skymere.scene.SceneMotion
+import com.biplov.skymere.update.Notice
 import com.biplov.skymere.update.Updates
 import kotlinx.coroutines.delay
 import java.time.LocalTime
@@ -91,11 +93,14 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     fun close() { open = false; editing = false; if (seek) { seek = false; if (model.current == null) model.find() } }
     BackHandler(open) { if (editing) editing = false else close() }
     // The settings lie over everything and slide in from below.
-    var setup by rememberSaveable { mutableStateOf(false) }; val page = remember { Animatable(if (setup) 1f else 0f) }; val covered by remember { derivedStateOf { page.value == 1f } }; val paged by remember { derivedStateOf { page.value > 0f } }
+    var setup by rememberSaveable { mutableStateOf(false) }; val page = remember { Animatable(if (setup) 1f else 0f) }; val paged by remember { derivedStateOf { page.value > 0f } }
     LaunchedEffect(setup) { page.animateTo(if (setup) 1f else 0f, spring(Spring.DampingRatioNoBouncy, if (setup) 380f else 560f, .001f)) }
+    // What a new version brought lies over everything too, once, for people who had an older one.
+    var news by rememberSaveable { mutableStateOf(false) }; val sheet = remember { Animatable(if (news) 1f else 0f) }; val sheeted by remember { derivedStateOf { sheet.value > 0f } }; val hidden by remember { derivedStateOf { page.value == 1f || sheet.value == 1f } }
+    LaunchedEffect(news) { sheet.animateTo(if (news) 1f else 0f, spring(Spring.DampingRatioNoBouncy, if (news) 380f else 560f, .001f)) }
     fun choose(n: Int) { choice = if (n == 0) null else model.visit.toLong() to days[n].date.toEpochDay() }
     BackHandler(!open && (lift.open || chosen > 0)) { if (lift.open) lift.show(false) else { choose(0); motion.glideTo(hourNow(model)) } }
-    // Asked only here, when the user wants it. Whatever the answer, a city is found: a refusal just means a rougher guess.
+    // Asked only here, when somebody taps it. Whatever the answer, a city is found: a refusal just means a rougher guess.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.find() }
     fun leave() { leaving = true; model.welcomed() }
     val askFirst = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { leave(); if (it) model.find() else seek = true } // a refusal goes on with the search
@@ -110,9 +115,9 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     var rehearsal by remember { mutableIntStateOf(0) }; var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!new) delay(1200); while (curtain || motion.busy) delay(100); for (step in 1..2) { rehearsal = step; delay(100) }; rehearsal = 0; delay(100); ready = true }
     // What the settings cover is out of reach for screen readers too.
-    BoxWithConstraints(Modifier.fillMaxSize().then(if (setup) Modifier.clearAndSetSemantics {} else Modifier)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (setup || news) Modifier.clearAndSetSemantics {} else Modifier)) {
         var sceneLayout by remember { mutableStateOf<SceneLayout?>(null) }
-        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, covered, updates?.news == true, { if (open) close(); setup = true }, { name = it }, guide != Guide.NONE, { sceneLayout = it }, { painted = true }) { if (open) close() else open = true }
+        SceneScreen(model, place, shown, motion, open, opened, remember(days, chosen, ready, model.visit) { Week(days, chosen, lift, ready, ::choose) }, hidden, updates?.news == true, { if (open) close(); setup = true }, { name = it }, guide != Guide.NONE, { sceneLayout = it }, { painted = true }) { if (open) close() else open = true }
         if (guide != Guide.NONE) Welcome(sceneLayout, motion, !leaving, curtain, guide == Guide.AGAIN,
             { if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED) { leave(); model.find() } else askFirst.launch(ACCESS_COARSE_LOCATION) }, { leave(); seek = true },
             { val first = guide == Guide.FIRST; leave(); if (first) model.find() }) { guide = Guide.NONE; leaving = false; if (seek) open = true }
@@ -133,6 +138,19 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
             }
         }
     }
-    if (setup || paged) SettingsPage(model, updates, inksOf(motion, grey), setup, { page.value }, { setup = false; guide = Guide.AGAIN; leaving = false }) { setup = false }
+    if (setup || paged) SettingsPage(model, updates, inksOf(motion, grey), setup, { page.value }, { setup = false; guide = Guide.AGAIN; leaving = false }, { news = true; setup = false }) { setup = false }
+    val settled = !curtain && guide == Guide.NONE && !model.greeting; val clear = settled && !open && !there && !setup && !paged && !lift.open && !news && !sheeted
+    if (clear && model.news) LaunchedEffect(Unit) { delay(900); news = true }
+    if (news || sheeted) WhatsNew(model, inksOf(motion, grey), news, { sheet.value }) { news = false; model.toldNews() }
+    LaunchedEffect(owner, model.settings, model.phone) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { WeatherNotice.plan(context, model.settings) } }
+    if (updates != null) {
+        // It looks for a new version by itself only once the scene is there, so that it can say so.
+        if (settled && !model.news && model.settings.updates) LaunchedEffect(owner, updates) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { delay(900); updates.daily() } }
+        LaunchedEffect(owner, model.settings.updates, model.settings.notices) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { Notice.plan(context, model.settings) } }
+        val free = clear && !model.news && !updates.quietly
+        Offer(model, updates, free && shown.known)
+        Announce(updates, free) { Inks4(motion.palette()) }
+        Checking(settled && updates.quietly)
+    }
     if (curtain && launch != null) Opening(launch, new, remember { grey }, { painted }) { curtain = false }
 } }

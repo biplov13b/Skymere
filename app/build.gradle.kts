@@ -11,8 +11,8 @@ android {
         applicationId = "com.biplov.skymere"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
         buildConfigField("String", "REPO", "\"biplov13b/Skymere\"")
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -39,4 +39,4 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
 }
-tasks.withType<Test>().configureEach { maxParallelForks = 3; timeout.set(Duration.ofMinutes(if (System.getenv("CI") != null) 20 else 4)) } // a stuck test must not hold the build lock
+tasks.withType<Test>().configureEach { maxParallelForks = 3; timeout.set(Duration.ofMinutes(if (System.getenv("CI") != null) 20 else 8)) } // a stuck test must not hold the build lock

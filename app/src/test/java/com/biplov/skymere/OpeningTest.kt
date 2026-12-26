@@ -28,7 +28,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = "w320dp-h568dp-port-mdpi")
 class OpeningTest {
     @Test fun theOpeningLeavesNothingBehind() {
-        ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) // one frame at a time
+        finishLeftovers(); ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) // one frame at a time
         val m = model(1); val c = Robolectric.buildActivity(ComponentActivity::class.java).setup(); var asked = true
         val home = object : FrameLayout(c.get()) { override fun onDescendantInvalidated(child: View, target: View) { asked = true; super.onDescendantInvalidated(child, target) }
             @Deprecated("Deprecated in Java") override fun invalidateChildInParent(l: IntArray?, d: android.graphics.Rect?): ViewParent? { asked = true; return super.invalidateChildInParent(l, d) } }

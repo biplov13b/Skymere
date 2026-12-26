@@ -18,17 +18,20 @@ import com.biplov.skymere.data.Here
 import com.biplov.skymere.data.Service
 import com.biplov.skymere.data.Store
 import com.biplov.skymere.data.phoneUnits
+import com.biplov.skymere.notice.WeatherNotice
 import com.biplov.skymere.ui.App
 import com.biplov.skymere.ui.Launch
 import com.biplov.skymere.update.Install
+import com.biplov.skymere.update.Notice
 import com.biplov.skymere.update.Updates
+import com.biplov.skymere.wallpaper.Wallpapers
 import com.biplov.skymere.widget.Widgets
 import java.io.File
 import java.time.Duration
 import java.time.Instant
 
 class MainActivity : ComponentActivity() {
-    private val model: WeatherModel by viewModels { viewModelFactory { initializer { WeatherModel(Store(File(applicationContext.filesDir, "weather")), Service(), device = Here(applicationContext)::place) } } }
+    private val model: WeatherModel by viewModels { viewModelFactory { initializer { WeatherModel(Store(File(applicationContext.filesDir, "weather")), Service(), device = Here(applicationContext)::place, saved = { Wallpapers.changed(); WeatherNotice.tell(applicationContext) }) } } }
 
     private val updates: Updates by viewModels { viewModelFactory { initializer { val c = applicationContext
         Updates(File(c.filesDir, "update.json"), File(c.cacheDir, "update"), BuildConfig.VERSION_NAME, BuildConfig.REPO, { Install.fits(c, it) }) } } }
@@ -52,9 +55,12 @@ class MainActivity : ComponentActivity() {
         launch.from = System.nanoTime() - ran * 1_000_000
         screen.postOnAnimation { screen.postOnAnimation { screen.remove() } }
     }
-    override fun onStart() { super.onStart(); model.phone = phoneUnits(this); model.resume(); if (model.settings.updates && !model.greeting) updates.daily() }
-    override fun onStop() { model.pause(); Widgets.drawAll(this); super.onStop() }
+    override fun onStart() { super.onStart(); model.phone = phoneUnits(this); model.resume(); Notice.front = true; Notice.clear(this); updates.reload() }
+    /** Android hands over a tapped notification before or after the start, but always before this. */
+    override fun onResume() { super.onResume(); if (fetching) { fetching = false; updates.fetch() } }
+    override fun onStop() { Notice.front = false; model.pause(); Widgets.drawAll(this); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openFrom(intent) }
-    /** A widget was tapped: shows its city. */
-    private fun openFrom(widget: Intent) { val id = widget.getIntExtra(EXTRA_APPWIDGET_ID, 0); if (id != 0 && !model.greeting) Widgets.city(this, id)?.let(model::open) }
+    private var fetching = false
+    /** A widget was tapped: shows its city. Or "Download" in the notification about a new version. */
+    private fun openFrom(from: Intent) { fetching = from.getBooleanExtra(Notice.FETCH, false); val id = from.getIntExtra(EXTRA_APPWIDGET_ID, 0); if (id != 0 && !model.greeting) Widgets.city(this, id)?.let(model::open) }
 }

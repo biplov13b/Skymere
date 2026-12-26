@@ -9,7 +9,7 @@ float clear(Cell c,int x,int y,float u,float v){
   // Light round the sun, in wide soft rings.
   if(m<=FAR&&SUN.w>.5&&skyOn>0.){float d=length(vec2(u,v)-SUN.xy);
     if(d<SUN.z)o=mix(o,3.2,sm(0.,.6,skyOn));
-    else o+=exp(-(d-SUN.z)/HALO)*GLOW*skyOn*clamp(2.22-o,0.,1.)*sm(4.,26.,s+(u<max(48.,QUIETX)?0.:14.));}
+    else o+=exp(-(d-SUN.z)/HALO)*GLOW*skyOn*clamp(2.22-o,0.,1.)*sm(4.,26.,s+(u<QUIETX||QUIETX>-99.&&u<48.?0.:14.));}
   if(m==SKY){
     if(NIGHT>.02){
       // The milky band, then the moon.

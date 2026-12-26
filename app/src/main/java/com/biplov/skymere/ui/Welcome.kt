@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,7 +60,7 @@ internal const val DAWN = 5.4
 internal val LocalPainter = staticCompositionLocalOf<Painter?> { null }
 
 /**
- * The page someone new sees: the lake in full, then the app's four moves and where to begin slide in below it. [here] is true until the page has done its work, and it is [gone] after sliding away.
+ * The page someone new sees: the lake in full, then what the app can do and where to begin slide in below it. [here] is true until the page has done its work, and it is [gone] after sliding away.
  * [again] is for a look back from the settings, where nothing has to be chosen.
  */
 @Composable
@@ -96,10 +97,18 @@ private fun Wide(text: String, tones: () -> Tones, weight: Int, onClick: () -> U
     Box(Modifier.fillMaxWidth().clip(CircleShape).drawBehind { val t = tones(); if (weight > 0) drawRect(if (weight == 2) t.light else t.mix(t.light, t.dark, .14f)) }.clickable(role = Role.Button, onClick = onClick).heightIn(min = if (weight > 0) 56.dp else 48.dp).padding(horizontal = 20.dp, vertical = 8.dp), Alignment.Center) {
         Words(text, if (weight > 0) 18.sp else 16.sp, weight = FontWeight.Medium, align = TextAlign.Center, lines = 2) { val t = tones(); if (weight == 2) t.dark else if (weight == 1) t.light else t.mix(t.light, t.soft, .4f) } }
 
+/** Lies half see-through over the small phones at one side and turns to the one before, or to the [next]. */
+@Composable
+private fun Turn(next: Boolean, tones: () -> Tones, modifier: Modifier, onClick: () -> Unit) =
+    Box(modifier.zIndex(2f).padding(horizontal = 10.dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = if (next) "Next" else "Previous" }.drawBehind {
+        val t = tones(); drawCircle(t.dark, alpha = .5f); drawCircle(t.light, size.minDimension / 2 - .75.dp.toPx(), alpha = .34f, style = Stroke(1.5.dp.toPx()))
+        val x = 3.4f.dp.toPx() * if (next) 1 else -1; val y = 7.dp.toPx(); val pen = 2.6f.dp.toPx(); val tip = Offset(center.x + x * 1.25f, center.y); for (s in intArrayOf(-1, 1)) drawLine(t.light, Offset(center.x - x * .85f, center.y + s * y), tip, pen, StrokeCap.Round)
+    })
+
 /** The small phones, what the one in the middle shows, and the [choices] below. They take the height that is left, [tall] in all when that is enough. */
 @Composable
 private fun Moves(tall: Dp, row: Boolean, tones: () -> Tones, playing: Boolean, modifier: Modifier, choices: @Composable ColumnScope.() -> Unit) {
-    val scope = rememberCoroutineScope(); val minis = remember { listOf(DayMini(), WeekMini { Lift(scope, it, true) }, CityMini(), GreyMini()).onEach { it.rest() } }
+    val scope = rememberCoroutineScope(); val minis = remember { listOf(DayMini(), WeekMini { Lift(scope, it, true) }, CityMini(), WallpaperMini(), GreyMini()).onEach { it.rest() } }
     var count by remember { mutableIntStateOf(0) }; val lit = count.mod(minis.size); val turn = remember { Animatable(0f) }
     LaunchedEffect(count) { turn.animateTo(count.toFloat(), tween(500, easing = CubicBezierEasing(.3f, .9f, .3f, 1f))) }
     val context = LocalContext.current; val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
@@ -116,18 +125,19 @@ private fun Moves(tall: Dp, row: Boolean, tones: () -> Tones, playing: Boolean, 
         BoxWithConstraints(Modifier.pointerInput(Unit) { var far = 0f; detectHorizontalDragGestures({ far = 0f }, { if (abs(far) > 36.dp.toPx()) count += if (far < 0) 1 else -1 }) { e, d -> e.consume(); far += d } }, Alignment.Center) {
             val h = constraints.maxHeight; val w = (h * 411f / 914).roundToInt(); val gap = w * .89f + 19.5f * LocalDensity.current.density
             if (w > 0) minis.forEachIndexed { i, p ->
-                /** How far from the middle, going round: -2 to 2. */
-                fun away(): Float { val d = i - turn.value + 2; return d - floor(d / 4) * 4 - 2 }
+                /** How far from the middle, going round. */
+                fun away(): Float { val n = minis.size; val d = i - turn.value + n / 2f; return d - floor(d / n) * n - n / 2f }
                 Box(Modifier.zIndex(if (i == lit) 1f else 0f).graphicsLayer { val d = away(); val n = abs(d).coerceAtMost(1f); translationX = d * gap; scaleX = 1 - .22f * n; scaleY = scaleX; alpha = (if (row) 1 - abs(d) * 1.5f else 2 - abs(d) * 1.1f).coerceIn(0f, 1f) } // beside the buttons there is room for one
                     .drawBehind { val pen = 4.dp.toPx(); val r = CornerRadius(w * .115f + pen); for (k in 3 downTo 1) drawRoundRect(Color.Black.copy(alpha = .07f), Offset(-pen - k * 4.dp.toPx(), -pen), Size(size.width + 2 * pen + k * 8.dp.toPx(), size.height + 2 * pen + k * 6.dp.toPx()), CornerRadius(r.x + k * 4.dp.toPx()))
                         drawRoundRect(tones().let { it.mix(Color.Black, it.dark, .45f) }, Offset(-pen / 2, -pen / 2), Size(size.width + pen, size.height + pen), CornerRadius(r.x - pen / 2), style = Stroke(pen)) }
-                    .clearAndSetSemantics { if (i == lit) { contentDescription = "${p.title}. ${p.says}"; customActions = listOf(CustomAccessibilityAction("Next") { count++; true }) } }) {
-                    CompositionLocalProvider(LocalGrey provides (i == 3)) { MiniPhone(p, w, h) }
+                    .clearAndSetSemantics { if (i == lit) { contentDescription = "${p.title}. ${p.says}"; customActions = listOf(CustomAccessibilityAction("Next") { count++; true }, CustomAccessibilityAction("Previous") { count--; true }) } }) {
+                    CompositionLocalProvider(LocalGrey provides (p is GreyMini)) { MiniPhone(p, w, h) }
                     // Lies over the small phone, so that nothing in it can be pressed, and dims it while it waits.
                     Box(Modifier.matchParentSize().graphicsLayer { alpha = abs(away()).coerceAtMost(1f) * .38f }.drawBehind { drawRoundRect(tones().dark, cornerRadius = CornerRadius(w * .115f)) })
                     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { val d = away().roundToInt(); if (d != 0) count += d } })
                 }
             }
+            Turn(false, tones, Modifier.align(Alignment.CenterStart)) { count-- }; Turn(true, tones, Modifier.align(Alignment.CenterEnd)) { count++ }
         }
     }
     val words = @Composable {

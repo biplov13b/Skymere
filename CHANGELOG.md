@@ -2,6 +2,21 @@
 
 Changes that people using the app will notice are listed here.
 
+## v1.1.0
+
+- Live wallpaper: the moving scene on your home screen, and on the lock screen where your phone allows it. It follows the city you open in the app, or keeps one of its own, and has its own black and white switch.
+- Set it up from the settings, or from your phone's own list of live wallpapers. Any city can be added there.
+- Weather notification, if you allow notifications: the temperature, the sky and the next rain, in one quiet line that you can open. It makes no sound, is not on the lock screen, and comes back the next morning when you swipe it away. Its small drawing changes with the weather.
+- Precipitation alerts, if you switch them on in the settings: one notification about an hour before rain, snow or a thunderstorm is likely. None come at night, from 10 pm to 7 am.
+- Many more cities have artwork of their own, and towns around the world look more like the place they are in: their own landmarks, houses, roofs and boats. A city already in your list may look different now.
+- Some countries that are known by more than one name no longer get a plain scene.
+- Want your city to be next? Ask for it on GitHub, from "What's new" in the settings.
+- The welcome page shows the live wallpaper too, and has arrows to turn its pages.
+- A "What's new" page after an update. The settings show it again.
+- A new version now shows up as a card over the scene, once, with a button to download it.
+- If you allow it, a notification tells you about a new version while the app is closed.
+- The app says when it is checking for updates by itself.
+
 ## v1.0.1
 
 - More cities look like the part of the world they are in: their own temples and houses, river steps, rice terraces, mustard fields, salt flats and mangroves, and shores and hills that differ from place to place. A city already in your list may look different now.

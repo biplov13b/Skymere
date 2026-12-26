@@ -1,0 +1,26 @@
+name: City Request
+description: Ask for artwork of your city.
+title: "[City]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every city has a scene in **Skymere**, and more of them get artwork of their own over time. Tell me which one should be next.
+        > **Privacy:** Issues are public. Ask for a bigger city nearby if you'd rather not say where you live.
+
+  - type: input
+    id: city
+    attributes:
+      label: City
+      placeholder: "e.g., Lisbon, Portugal"
+    validations:
+      required: true
+
+  - type: textarea
+    id: sights
+    attributes:
+      label: What should be in the picture?
+      description: A building, a bridge, a hill or anything else you would know it by.
+    validations:
+      required: false

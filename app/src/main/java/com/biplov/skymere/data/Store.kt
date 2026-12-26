@@ -11,7 +11,7 @@ import java.nio.file.StandardCopyOption
 /** Saved places and the last good forecast of each, as small files. A damaged file counts as missing. */
 class Store(private val dir: File) {
     class Saved(val places: List<Place>, val current: Long?)
-    private val list = File(dir, "places.json"); private val choices = File(dir, "settings.json"); private val chosen = File(dir, "widgets.json")
+    private val list = File(dir, "places.json"); private val choices = File(dir, "settings.json"); private val chosen = File(dir, "widgets.json"); private val wall = File(dir, "wallpaper.json"); private val notes = File(dir, "told.json")
     private fun file(id: Long) = File(dir, "forecast-$id.json")
     private fun airFile(id: Long) = File(dir, "air-$id.json")
 
@@ -21,6 +21,12 @@ class Store(private val dir: File) {
     } catch (e: IOException) { Saved(emptyList(), null) } catch (e: JSONException) { Saved(emptyList(), null) }
 
     fun save(places: List<Place>, current: Long?) = write(list, JSONObject().put("places", JSONArray(places.map { it.toJson() })).put("current", current ?: JSONObject.NULL).toString())
+
+    /** The city that is open in the app, for whatever follows it. */
+    fun here(): Place? = places().let { all -> all.places.firstOrNull { it.id == all.current } ?: all.places.firstOrNull() }
+
+    fun told(): Told = try { JSONObject(notes.readText()).let { Told(it.optLong("city"), it.optLong("at"), it.optLong("until"), it.optLong("away")) } } catch (e: IOException) { Told() } catch (e: JSONException) { Told() }
+    fun save(t: Told) = write(notes, JSONObject().put("city", t.city).put("at", t.at).put("until", t.until).put("away", t.away).toString())
 
     fun settings(): Settings = try { Settings.of(choices.readText()) } catch (e: IOException) { Settings() }
     fun save(s: Settings) = write(choices, s.toJson())
@@ -35,13 +41,19 @@ class Store(private val dir: File) {
     fun save(id: Long, text: String, fetchedAt: Long) = write(file(id), "$fetchedAt\n$text")
     fun saveAir(id: Long, text: String, fetchedAt: Long) = write(airFile(id), "$fetchedAt\n$text")
     /** Clears away weather of places no longer in the list, such as one removed just before the app was closed. */
-    fun tidy(kept: Set<Long>) { val used = kept + widgets().values.map { it.id }; dir.listFiles()?.forEach { f -> Regex("(?:forecast|air)-(-?\\d+)\\.json(?:\\.part)?").matchEntire(f.name)?.let { if (it.groupValues[1].toLong() !in used) f.delete() } } }
-    fun forget(id: Long) { if (widgets().values.any { it.id == id }) return; file(id).delete(); airFile(id).delete() }
+    fun tidy(kept: Set<Long>) { val used = kept + elsewhere(); dir.listFiles()?.forEach { f -> Regex("(?:forecast|air)-(-?\\d+)\\.json(?:\\.part)?").matchEntire(f.name)?.let { if (it.groupValues[1].toLong() !in used) f.delete() } } }
+    fun forget(id: Long) { if (id in elsewhere()) return; file(id).delete(); airFile(id).delete() }
 
     /** The city of each widget on the home screen, by the widget's number. */
     fun widgets(): Map<Int, Place> = try { val o = JSONObject(chosen.readText()); o.keys().asSequence().associate { it.toInt() to Place.fromJson(o.getJSONObject(it)) } }
         catch (e: IOException) { emptyMap() } catch (e: JSONException) { emptyMap() }
     fun widgets(change: (Map<Int, Place>) -> Map<Int, Place>) = synchronized(LOCK) { write(chosen, JSONObject().also { o -> for ((id, p) in change(widgets())) o.put("$id", p.toJson()) }.toString()) }
+
+    /** Null until somebody has chosen one. */
+    fun wallpaper(): Wall? = try { JSONObject(wall.readText()).let { Wall(if (it.has("place")) Place.fromJson(it.getJSONObject("place")) else null, it.optBoolean("grey")) } } catch (e: IOException) { null } catch (e: JSONException) { null }
+    fun save(w: Wall) = write(wall, JSONObject().put("place", w.place?.toJson()).put("grey", w.grey).toString())
+    /** The cities that widgets and the wallpaper show, whether they are in the list or not. */
+    private fun elsewhere() = (widgets().values + listOfNotNull(wallpaper()?.place)).map { it.id }.toSet()
 
     /** Never leaves half a file behind. A full disk only means nothing is remembered. */
     private fun write(to: File, text: String) = synchronized(LOCK) {
@@ -53,6 +65,12 @@ class Store(private val dir: File) {
     /** The app and its widgets each have a store of their own over the same files. */
     private companion object { val LOCK = Any() }
 }
+
+/** The last alert: for which city, when it came and when that rain or snow ends. Until [away] the notification with the weather stays hidden, since somebody has swiped it away. */
+data class Told(val city: Long = 0, val at: Long = 0, val until: Long = 0, val away: Long = 0)
+
+/** What the live wallpaper shows. Without a [place] it has the city that is open in the app. Black and white is its own, whatever the app shows. */
+data class Wall(val place: Place?, val grey: Boolean)
 
 /** When a place may be asked about again: half an hour after an answer, and after a failure in 1, 2, 4 and up to 30 minutes. */
 class Pacing {

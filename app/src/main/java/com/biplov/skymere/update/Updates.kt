@@ -9,12 +9,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -23,7 +23,7 @@ import java.security.MessageDigest
  * Finds, fetches and checks new versions of the app on GitHub. It never installs anything itself: Android does, after asking.
  * [memory] keeps what was found between starts, [shelf] holds the download, and [fits] says whether a file is a newer build of this very app.
  */
-class Updates(private val memory: File, private val shelf: File, private val installed: String, repo: String, private val fits: (File) -> Boolean, private val web: Web = GitHub(),
+class Updates(memory: File, private val shelf: File, private val installed: String, repo: String, private val fits: (File) -> Boolean, private val web: Web = GitHub(),
               private val clock: () -> Long = System::currentTimeMillis, private val io: CoroutineDispatcher = Dispatchers.IO) : ViewModel() {
     sealed interface State {
         data object Idle : State; data object Looking : State; data object Newest : State
@@ -35,46 +35,61 @@ class Updates(private val memory: File, private val shelf: File, private val ins
     }
     var state by mutableStateOf<State>(State.Idle); private set
     /** Something new to point out. */
-    val news get() = state.let { it is State.Found || it is State.Loading || it is State.Ready }
+    val news get() = release != null
+    private val release get() = when (val s = state) { is State.Found -> s.release; is State.Loading -> s.release; is State.Ready -> s.release; else -> null }
+    /** Something new that the app has not pointed out by itself yet. It does so once for each version. */
+    val calls get() = release.let { it != null && it.version != known.told }
+    /** True while it looks without having been asked. */
+    var quietly by mutableStateOf(false); private set
 
     private val latest = "https://api.github.com/repos/$repo/releases/latest"
-    private var checkedAt = 0L; private var skipped: String? = null; private var known: String? = null; private var triedAt = 0L
+    private val memory = Memory(memory); private var known by mutableStateOf(this.memory.read()); private var triedAt = 0L
     private var job: Job? = null; private var tries = 0; private var looking: Job? = null
 
     init {
-        try { val o = JSONObject(memory.readText()); checkedAt = o.optLong("checkedAt"); skipped = o.opt("skipped") as? String; known = o.opt("release") as? String } catch (e: IOException) {} catch (e: JSONException) {}
-        val r = known?.let(::read)?.takeIf(::isNew); if (r != null && r.version != skipped) state = State.Found(r)
+        val r = known.release?.let(::read)?.takeIf(::isNew); if (r != null && r.version != known.skipped) state = State.Found(r)
         viewModelScope.launch(io) { shelf.listFiles()?.forEach { if (r == null || it.name != name(r)) it.delete() } } // what is left of older updates
     }
 
     private fun read(text: String): Release? = try { Release.of(text) } catch (e: JSONException) { null }
     private fun isNew(r: Release) = Release.newer(r.version, installed)
     private fun name(r: Release) = "Skymere-${r.version}.apk"
-    private fun remember() { viewModelScope.launch(io) {
-        try { synchronized(memory) { memory.parentFile?.mkdirs(); memory.writeText(JSONObject().put("checkedAt", checkedAt).put("skipped", skipped).put("release", known).toString()) } } catch (e: IOException) { println("Could not save ${memory.name}: $e") } } }
+    private fun remember(how: (Known) -> Known) { known = how(known); viewModelScope.launch(io) { memory.change(how) } }
+    /** Takes over what was found, or skipped in the notification, while the app was closed. */
+    fun reload() {
+        val now = memory.read(); if (now == known || state is State.Looking || state is State.Loading || state is State.Ready) return
+        known = now; val r = now.release?.let(::read)?.takeIf { isNew(it) && it.version != now.skipped }
+        if (r == null) { if (state is State.Found) state = State.Idle } else if (release?.version != r.version) state = State.Found(r)
+    }
+    /** The new version has been pointed out. The red dot stays. */
+    fun heard() { val v = release?.version ?: return; if (known.told != v) remember { it.copy(told = v) } }
+    /** True once, when it is time to ask for notifications. */
+    fun mayAsk(): Boolean { if (known.asked) return false; remember { it.copy(asked = true) }; return true }
 
-    /** The app came to the front. Looks once a day at most, and tells only when there is something new. */
-    fun daily() { val now = clock(); if (now - checkedAt in 0 until DAY || now - triedAt in 0 until HOUR) return; triedAt = now; look(false) }
+    /** The app is at the front. Looks once a day at most, and tells only when there is something new. */
+    fun daily() { val now = clock(); if (now - known.checkedAt in 0 until DAY || now - triedAt in 0 until HOUR) return; triedAt = now; look(false) }
 
     /** [asked] by the user, who then hears about every outcome, also about a version they skipped. */
     fun look(asked: Boolean) {
         if (state is State.Looking || state is State.Loading || state is State.Ready || !asked && looking?.isActive == true) return
         looking?.cancel()
         val before = state; if (asked) state = State.Looking
+        quietly = !asked
         looking = viewModelScope.launch {
-            val after = try {
+            val since = clock(); val after = try {
                 val a = withContext(io) { web.read(latest) }
-                when (a.code) { 200 -> { val r = Release.of(a.text); known = a.text; r }; 404 -> { known = null; null }; 403, 429 -> throw Busy(); else -> throw IOException("Answer ${a.code}") }
-                    .let { r -> checkedAt = clock(); if (asked) skipped = null; remember(); if (r != null && isNew(r)) (if (r.version == skipped) State.Idle else State.Found(r)) else State.Newest }
+                when (a.code) { 200 -> a.text to Release.of(a.text); 404 -> null to null; 403, 429 -> throw Busy(); else -> throw IOException("Answer ${a.code}") }
+                    .let { (text, r) -> val at = clock(); remember { it.copy(checkedAt = at, release = text, skipped = if (asked) null else it.skipped) }; if (r != null && isNew(r)) (if (r.version == known.skipped) State.Idle else State.Found(r)) else State.Newest }
             } catch (e: Busy) { State.Failed("GitHub is busy. Try again later.") } catch (e: IOException) { State.Failed("Can't reach GitHub.") } catch (e: JSONException) { State.Failed("Couldn't check. Try again later.") }
-            state = if (before is State.Found && after is State.Failed) State.Found(before.release, if (asked) after.says else before.says) else if (asked || after is State.Found) after else if (after is State.Failed) before else State.Idle
+            if (!asked) { delay(SHOWN - (clock() - since).coerceIn(0, SHOWN)); quietly = false } // long enough to be read
+            state = if (before is State.Found && after is State.Failed) State.Found(before.release, if (asked) after.says else before.says) else if (asked || after is State.Found && after.release.version != known.skipped) after else if (after is State.Failed) before else State.Idle
         }
     }
     private class Busy : Exception()
 
     /** Gets the new version and checks it. A file from an earlier try is used again if it is whole. */
     fun fetch() {
-        val r = (state as? State.Found)?.release ?: return; looking?.cancel(); state = State.Loading(r, 0f)
+        val r = (state as? State.Found)?.release ?: return; looking?.cancel(); quietly = false; state = State.Loading(r, 0f)
         job = viewModelScope.launch {
             state = try { withContext(io) { val file = File(shelf, name(r)); get(r, file); State.Ready(r, file) } }
             catch (e: CancellationException) { throw e }
@@ -103,7 +118,7 @@ class Updates(private val memory: File, private val shelf: File, private val ins
     fun whole(): Boolean { val s = state as? State.Ready ?: return false; if (s.file.exists()) return true; state = State.Found(s.release, "Android has cleared the download away. Please get it again."); return false }
     fun stop() { val r = (state as? State.Loading)?.release ?: return; job?.cancel(); state = State.Found(r) }
     /** Says no more about this version, unless the user asks again. */
-    fun skip() { val r = (state as? State.Found)?.release ?: return; skipped = r.version; state = State.Idle; remember() }
+    fun skip() { val r = (state as? State.Found)?.release ?: return; state = State.Idle; remember { it.copy(skipped = r.version) } }
 
-    companion object { const val DAY = 24 * 3_600_000L; private const val HOUR = 3_600_000L }
+    companion object { const val DAY = 24 * 3_600_000L; private const val HOUR = 3_600_000L; private const val SHOWN = 1800L }
 }

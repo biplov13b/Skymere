@@ -74,9 +74,22 @@ class DataTest {
 
     @Test fun placesFindTheirPicture() {
         fun at(lat: Double, lon: Double) = Place(1, "x", "", "", lat, lon)
-        assertEquals(City.DELHI, at(28.62137, 77.2148).city); assertEquals(City.NEW_YORK, at(40.68, -73.94).city); assertNull(at(42.98339, -81.23304).city); assertNull(at(18.52, 73.86).city) // London in Ontario, Pune
+        assertEquals(City.DELHI, at(28.62137, 77.2148).city); assertEquals(City.NEW_YORK, at(40.68, -73.94).city); assertNull(at(42.98339, -81.23304).city); assertNull(at(19.997, 73.79).city) // London in Ontario, Nashik
         for (f in FAMOUS) { assertEquals(f.city, f.place.city); assertEquals(f.city.seed, f.place.seed) }
         assertEquals(at(34.165, 77.584).seed, at(34.165, 77.584).seed); assertTrue(at(-33.9, -70.7).seed >= 1000)
+        // Neighbours keep a scene of their own: Johor Bahru, Oakland, Shenzhen, Gandhinagar, Noida stays with Delhi
+        for ((lat, lon) in listOf(1.4655 to 103.7578, 37.8044 to -122.2712, 22.5455 to 114.0683, 23.2167 to 72.6833)) assertNull("$lat $lon", at(lat, lon).city); assertEquals(City.DELHI, at(28.58, 77.33).city)
+        assertEquals("every city can be found", City.entries.toSet(), FAMOUS.map { it.city }.toSet()); assertEquals(FAMOUS.size, FAMOUS.map { it.place.id }.toSet().size); assertEquals(FAMOUS.size, FAMOUS.map { it.city }.toSet().size)
+    }
+
+    /** The place search writes some countries its own way and leaves others out. */
+    @Test fun countriesAreKnownByEveryName() {
+        val f = com.biplov.skymere.art.Facts(5, 20, 0, 850, 4, 18); val dry = f.copy(rain = 400, cold = 2, warm = 23); fun look(c: String, g: com.biplov.skymere.art.Facts = f) = com.biplov.skymere.art.Look.of(4242, c, "", 90_000, g)!!
+        for (c in listOf("Netherlands", "The Netherlands")) assertEquals(c, com.biplov.skymere.art.Homes.CANAL, look(c).homes); for (c in listOf("Türkiye", "Turkey", "Republic of Türkiye")) { assertEquals(c, com.biplov.skymere.art.Piece.MOSQUE, look(c, dry).main); assertEquals(look("Türkiye", dry), look(c, dry)) }
+        fun found(name: String, more: String) = Place.fromSearch("""{"results":[{"id":7,"name":"$name","latitude":64.2,"longitude":-51.7$more}]}""").single()
+        assertEquals("Greenland", found("Nuuk", ""","country_code":"GL"""").country); assertEquals(com.biplov.skymere.art.Homes.BOARDS, found("Nuuk", ""","country_code":"GL"""").look!!.homes); assertEquals("Netherlands", found("Delft", ""","country_code":"NL","country":"The Netherlands"""").country)
+        for ((code, name) in listOf("FO" to "Faroe Islands", "PR" to "Puerto Rico", "HK" to "Hong Kong", "MO" to "Macao", "PS" to "Palestine", "SJ" to "Svalbard")) assertEquals(name, found("x", ""","country_code":"$code"""").country)
+        assertEquals("", found("x", "").country); assertEquals("", found("x", ""","country_code":"?!"""").country)
     }
 
     @Test fun searchOffersNamesakesAndOtherNames() {
