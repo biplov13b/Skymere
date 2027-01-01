@@ -35,6 +35,7 @@ import java.time.LocalTime
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.max
 
 /** The scene as a live wallpaper. It draws only while it can be seen. */
 class SkyWallpaper : WallpaperService() {
@@ -67,7 +68,7 @@ class SkyWallpaper : WallpaperService() {
         }
         private var size = 0 to 0; private var told: Insets? = null
         /** The shore depends on the phone's bars, as in the app. Some phones tell about them only here. */
-        override fun onApplyWindowInsets(i: WindowInsets) { if (Build.VERSION.SDK_INT < 30) return; super.onApplyWindowInsets(i); val new = Wallpapers.bars(i); if (new != told) { told = new; if (size.first > 0) { arrange(); drawer.wake() } } }
+        override fun onApplyWindowInsets(i: WindowInsets) { super.onApplyWindowInsets(i); val new = Wallpapers.bars(i); if (new != told) { told = new; if (size.first > 0) { arrange(); drawer.wake() } } }
         private fun arrange() {
             val known = try { if (Build.VERSION.SDK_INT >= 30) displayContext?.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.windowInsets?.let(Wallpapers::bars) else null } catch (e: RuntimeException) { null }
             drawer.sceneLayout = SceneLayout.wallpaper(size.first, size.second, resources.displayMetrics.density, known?.takeIf { it.bottom > 0 } ?: told ?: Insets(), look.degrees)
@@ -119,7 +120,8 @@ internal object Wallpapers {
         return Look(if (p != null && degrees) scene else bare(scene), grey, degrees, p?.id, scene.day.let { listOf(p, f == null, it.hours, it.sunrise, it.sunset, it.light, grey, degrees, hot) }, f)
     }
     /** The room that the status bar, the navigation bar and a cutout take, whether they are shown or not. */
-    fun bars(i: WindowInsets): Insets = if (Build.VERSION.SDK_INT >= 30) i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { Insets(it.left, it.top, it.right, it.bottom) } else @Suppress("DEPRECATION") Insets(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+    fun bars(i: WindowInsets): Insets = if (Build.VERSION.SDK_INT >= 30) i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { Insets(it.left, it.top, it.right, it.bottom) }
+        else @Suppress("DEPRECATION") i.displayCutout.let { Insets(max(i.stableInsetLeft, it?.safeInsetLeft ?: 0), max(i.stableInsetTop, it?.safeInsetTop ?: 0), max(i.stableInsetRight, it?.safeInsetRight ?: 0), max(i.stableInsetBottom, it?.safeInsetBottom ?: 0)) } // Android 10 tells a wallpaper about them only in this way
     /** The scene without its bars and temperature. */
     fun bare(p: ScenePlace) = ScenePlace(p.name, p.seed, p.day, p.train, known = false, look = p.look)
 
