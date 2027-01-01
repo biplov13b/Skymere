@@ -128,7 +128,7 @@ internal object Widgets {
 
     /** Moves to the hour before or after the one [shown], which is behind the clock when a new hour has just begun. Two seconds after the last tap the present hour comes back. */
     suspend fun step(c: Context, id: Int, by: Int, shown: Int = 24) { steps.withLock { // taps one after the other, however fast they come
-        val s = store(c); val p = s.widgets()[id] ?: return; val f = s.forecast(p.id) ?: return; val now = clock(); val day = f.today(now)?.let { f.day(it) } ?: return
+        val s = store(c); val p = s.widgets()[id] ?: return; val f = s.forecast(p.id) ?: return; val now = clock(); val day = f.today(now)?.let { f.day(it, now) } ?: return
         returns.remove(id)?.cancelAndJoin(); val present = f.local(now).hour; val from = hours[id] ?: min(shown, present); ways.putIfAbsent(id, Way(from.toDouble(), from)); val hour = (from + by).coerceIn(0, day.last); hours[id] = hour
         val rest = c.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(REST_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT) + uptime()
         suspend fun go(to: Int) { if (ways[id]?.to != to) draw(c, listOf(id), quick = true, glide = true) } // already there after the last hour of the day
@@ -202,7 +202,7 @@ internal object Widgets {
         val now = clock(); val f = s.forecast(p.id); val today = f?.today(now); val scene = sceneOf(p, f, now, today, units.fahrenheit); val hour = (hours[id] ?: f?.local(now)?.hour ?: 12).coerceIn(0, scene.day.last)
         val failed = when (trouble) { null -> null; Trouble.UNREACHABLE -> "No connection"; else -> "Try again later" }
         if (f == null || today == null) return Face(id, small, p, scene, hour, units, settings.grey, if (busy) "Getting the weather" else failed ?: "No weather yet", null, emptyList(), busy)
-        val r = f.reading(today, hour); val name = hourName(hour, units.clock24)
+        val r = f.reading(today, hour, now); val name = hourName(hour, units.clock24)
         val feels = r.feels?.let { "feels ${units.temp(it)}\u00b0" }; val rain = r.chance?.let { "${if (scene.day.hours[hour].sky == Sky.SNOW) "snow" else "rain"} ${it.toInt()}%" }
         return Face(id, small, p, scene, hour, units, settings.grey, scene.day.label(hour.toDouble(), units.clock24).removeSuffix(" pm").removeSuffix(" am"), failed ?: if (now - f.fetchedAt < 3 * HOUR_MS) null else ageText(f.fetchedAt, now), listOf(listOfNotNull(name, feels, rain), listOfNotNull(name, feels), listOf(name)).map { it.joinToString(", ") }, busy)
     }

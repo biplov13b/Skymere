@@ -10,16 +10,20 @@ import java.nio.file.Files
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
+/** A day as it was told by the hour, without what the quarters say about the present. */
+internal fun Forecast.day(i: Int, fahrenheit: Boolean = false) = day(i, 0L, fahrenheit)
+internal fun Forecast.reading(i: Int, h: Int) = reading(i, h, 0L)
+
 class DataTest {
     private fun real(name: String) = javaClass.getResource("/api/$name.json")!!.readText()
     private fun millis(zone: String, y: Int, mo: Int, d: Int, h: Int) = ZonedDateTime.of(y, mo, d, h, 20, 0, 0, ZoneId.of(zone)).toInstant().toEpochMilli()
     private val mumbai = FAMOUS[0].place
 
     /** A made-up answer in the service's format, one value per real hour, so clock changes shape it as they would there. */
-    private fun answer(zone: String, y: Int, mo: Int, d: Int, days: Int = 2, temp: (Int) -> Double? = { it.toDouble() }, code: (Int) -> Int? = { 0 }, more: String = ""): String {
+    private fun answer(zone: String, y: Int, mo: Int, d: Int, days: Int = 2, temp: (Int) -> Double? = { it.toDouble() }, code: (Int) -> Int? = { 0 }, more: String = "", quarters: String = ""): String {
         val z = ZoneId.of(zone); val from = ZonedDateTime.of(y, mo, d, 0, 0, 0, 0, z); val end = from.plusDays(days.toLong())
         val hours = generateSequence(from.toInstant()) { it.plusSeconds(3600) }.takeWhile { it < end.toInstant() }.map { it.epochSecond }.toList(); val starts = List(days) { from.plusDays(it.toLong()) }
-        return """{"timezone":"$zone","utc_offset_seconds":0,"hourly":{"time":$hours,"temperature_2m":${hours.indices.map(temp)},"weather_code":${hours.indices.map(code)}$more},
+        return """{"timezone":"$zone","utc_offset_seconds":0,$quarters"hourly":{"time":$hours,"temperature_2m":${hours.indices.map(temp)},"weather_code":${hours.indices.map(code)}$more},
             "daily":{"time":${starts.map { it.toEpochSecond() }},"sunrise":${starts.map { it.withHour(6).toEpochSecond() }},"sunset":${starts.map { it.withHour(18).withMinute(30).toEpochSecond() }}}}"""
     }
 
@@ -60,14 +64,39 @@ class DataTest {
     }
 
     @Test fun missingValuesBorrowFromTheirNeighbour() {
-        val f = Forecast(answer("Asia/Tokyo", 2026, 12, 24, temp = { if (it in 3..5 || it == 0) null else it.toDouble() }, code = { if (it == 7) null else 61 }), 0)
-        assertEquals(listOf(1, 1, 2, 2, 2, 2, 6), f.day(0)!!.hours.take(7).map { it.temp }); assertEquals(Sky.CLEAR, f.day(0)!!.hours[7].sky)
+        val f = Forecast(answer("Asia/Tokyo", 2026, 12, 24, temp = { if (it in 3..5 || it == 0) null else it.toDouble() }, code = { if (it in 7..8) null else 61 }), 0)
+        assertEquals(listOf(1, 1, 2, 2, 2, 2, 6), f.day(0)!!.hours.take(7).map { it.temp }); assertEquals(listOf(Sky.RAIN, Sky.CLEAR, Sky.RAIN), f.day(0)!!.hours.slice(6..8).map { it.sky })
         val none = Forecast(answer("Asia/Tokyo", 2026, 12, 24, temp = { null }), 0); assertNull(none.day(0)); assertNull(none.today(millis("Asia/Tokyo", 2026, 12, 24, 5)))
     }
 
     @Test fun windAndFreezingRainHaveTheirOwnWords() {
-        val f = Forecast(answer("Asia/Tokyo", 2026, 12, 24, code = { if (it == 9) 66 else if (it == 10) 61 else 2 }, more = ""","wind_gusts_10m":${List(48) { if (it in 8..10) 70 else 5 }}"""), 0).day(0)!!
+        val f = Forecast(answer("Asia/Tokyo", 2026, 12, 24, code = { if (it == 10) 66 else if (it == 11) 61 else 2 }, more = ""","wind_gusts_10m":${List(48) { if (it in 9..11) 70 else 5 }}"""), 0).day(0)!!
         assertEquals("Windy", f.label(8.0, true)); assertEquals("Freezing rain", f.label(9.0, true)); assertEquals("Light rain", f.label(10.0, true)); assertEquals("Partly cloudy", f.label(12.0, true))
+    }
+
+    /** The service tells the rain of the hour before each time, and clouds for the time itself. */
+    @Test fun rainFallsInItsOwnHour() {
+        val cloud = ""","cloud_cover":${List(48) { if (it == 20) 90 else 50 }},"precipitation_probability":${List(48) { it }},"wind_gusts_10m":${List(48) { it * 1.0 }},"uv_index":${List(48) { it / 10.0 }}"""
+        val f = Forecast(answer("Asia/Kolkata", 2026, 12, 29, code = { if (it in 16..20) 61 else 3 }, more = cloud), 0); val sky = f.day(0)!!.hours.map { it.sky }
+        assertEquals((15..19).toList(), sky.indices.filter { sky[it] == Sky.RAIN }); assertEquals("only its clouds are known once the rain is over", Sky.CLOUDY, sky[20]); assertEquals(Sky.CLOUDY, sky[14])
+        f.reading(0, 15).let { assertEquals(16.0, it.chance!!, 0.0); assertEquals(16.0, it.gust!!, 0.0); assertEquals(1.6, it.uv!!, 0.0); assertEquals(15.0, it.temp!!, 0.0) }; assertEquals("over midnight", 24.0, f.reading(0, 23).chance!!, 0.0); assertEquals("nothing comes after the last", 47.0, f.reading(1, 23).chance!!, 0.0)
+        val last = Forecast(answer("Asia/Kolkata", 2026, 12, 29, days = 1, code = { if (it == 23) 61 else 0 }), 0).day(0)!!.hours; assertEquals(listOf(Sky.CLEAR, Sky.RAIN, Sky.RAIN, Sky.RAIN), last.slice(21..24).map { it.sky })
+        val autumn = Forecast(answer("Europe/London", 2026, 10, 25, code = { if (it == 4) 61 else 0 }), 0).day(0)!!.hours; assertEquals("1 am comes twice, so the fifth time is 3 am", listOf(2), autumn.indices.filter { autumn[it].sky == Sky.RAIN })
+    }
+    /** From 14:30 in quarters: dry, then rain from 15:00 to 15:30. */
+    private fun fine(codes: List<Int?> = listOf(2, 2, 2, 61, 61) + List(19) { 2 }, temps: List<Double?> = List(24) { 20 + it / 10.0 }) = (millis("Asia/Kolkata", 2026, 12, 29, 14) / 1000 + 600).let { from ->
+        """"minutely_15":{"time":${List(24) { from + it * 900L }},"temperature_2m":$temps,"apparent_temperature":${List(24) { 30 + it }},"weather_code":$codes,"cloud_cover":${List(24) { 50 }},"wind_gusts_10m":${List(24) { 10 + it }}},""" }
+    @Test fun thePresentHourIsToldByItsQuarters() {
+        val f = Forecast(answer("Asia/Kolkata", 2026, 12, 29, temp = { 25.0 }, code = { 3 }, more = ""","apparent_temperature":${List(48) { 27 }},"precipitation_probability":${List(48) { 40 }}""", quarters = fine()), 0)
+        fun at(h: Int, m: Int) = millis("Asia/Kolkata", 2026, 12, 29, h) + (m - 20) * 60_000L
+        fun sky(h: Int, m: Int) = f.day(0, at(h, m))!!.hours[h]
+        assertEquals("before the first quarter", 25 to Sky.CLOUDY, sky(14, 20).let { it.temp to it.sky }); assertEquals(20 to Sky.PARTLY_CLOUDY, sky(14, 30).let { it.temp to it.sky }); assertEquals(Sky.PARTLY_CLOUDY, sky(14, 59).sky)
+        assertEquals("the rain of a quarter is told at its end", Sky.RAIN, sky(15, 0).sky); assertEquals(Sky.RAIN, sky(15, 29).sky); assertEquals(Sky.PARTLY_CLOUDY, sky(15, 31).sky); assertEquals("what is to come stays as it was told", Sky.CLOUDY, f.day(0, at(15, 0))!!.hours[16].sky)
+        assertEquals("the hour that has just passed keeps its last quarter", sky(14, 50), f.day(0, at(15, 5))!!.hours[14]); assertEquals("quarters run out after six hours", 22, f.day(0, at(20, 29))!!.hours[20].temp); assertEquals(25, f.day(0, at(21, 0))!!.hours[21].temp)
+        assertSame("nothing has changed", f.day(0, at(14, 30)), f.day(0, at(14, 44))); assertSame("nor for another day", f.day(1), f.day(1, at(15, 0))); assertNotSame(f.day(0, at(14, 50)), f.day(0, at(15, 0))); assertEquals(Sky.RAIN, f.day(0, at(15, 0), true)!!.hours[15].sky); assertEquals(68, f.day(0, at(15, 0), true)!!.hours[15].temp)
+        f.reading(0, 14, at(14, 50)).let { assertEquals(20.1, it.temp!!, 0.0); assertEquals(31.0, it.feels!!, 0.0); assertEquals(12.0, it.gust!!, 0.0); assertEquals("only told by the hour", 40.0, it.chance!!, 0.0) }; assertEquals(27.0, f.reading(0, 16, at(14, 50)).feels!!, 0.0)
+        assertEquals(Sky.RAIN, sceneOf(mumbai, f, at(15, 10)).day.hours[15].sky); assertEquals(Sky.RAIN, com.biplov.skymere.ui.Ahead.of(f, at(15, 10))[0].day.hours[15].sky)
+        val gaps = Forecast(answer("Asia/Kolkata", 2026, 12, 29, temp = { 25.0 }, quarters = fine(List(24) { null }, List(24) { null })), 0); assertEquals("holes are filled by the hour", 25, gaps.day(0, at(15, 0))!!.hours[15].temp); assertEquals(25.0, gaps.reading(0, 15, at(15, 0)).temp!!, 0.0)
     }
 
     @Test fun nonsenseIsRefused() { for (t in listOf("", "<html>", "{}", """{"error":true,"reason":"x"}""")) assertTrue(t, runCatching { Forecast(t, 0) }.isFailure) }

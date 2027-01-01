@@ -99,7 +99,7 @@ class SkyWallpaper : WallpaperService() {
 
 /** What the live wallpaper shows and whether it is in use. It has the city of the app or one of its own, and black and white is always its own. */
 internal object Wallpapers {
-    /** The scene to draw. [key] is the same as long as nothing but the hour has changed. */
+    /** The scene to draw. [key] is the same as long as nothing but the hour has changed: new weather that looks like the last changes nothing. */
     class Look(val scene: ScenePlace, val grey: Boolean, val degrees: Boolean, val city: Long?, val key: List<Any?>, private val forecast: Forecast?) {
         /** The hour it is in that city, or on the phone when that is not known. */
         fun hour() = (forecast?.local(Widgets.clock())?.hour ?: LocalTime.now().hour).toDouble()
@@ -115,8 +115,8 @@ internal object Wallpapers {
     fun city(s: Store): Place? = s.wallpaper()?.place ?: s.here()
     fun look(c: Context): Look {
         val s = store(c); val wall = s.wallpaper(); val p = city(s); val grey = wall?.grey ?: s.settings().grey; val degrees = wall?.degrees == true; val hot = s.settings().units(phoneUnits(c)).fahrenheit; val now = Widgets.clock()
-        val f = p?.let { s.forecast(it.id) }; val today = f?.today(now)
-        return Look(if (p == null) bare(Sample.greeting) else sceneOf(p, f, now, today, hot).let { if (degrees) it else bare(it) }, grey, degrees, p?.id, listOf(p, f?.fetchedAt, today, grey, degrees, hot), f)
+        val f = p?.let { s.forecast(it.id) }; val scene = if (p == null) Sample.greeting else sceneOf(p, f, now, f?.today(now), hot)
+        return Look(if (p != null && degrees) scene else bare(scene), grey, degrees, p?.id, scene.day.let { listOf(p, f == null, it.hours, it.sunrise, it.sunset, it.light, grey, degrees, hot) }, f)
     }
     /** The room that the status bar, the navigation bar and a cutout take, whether they are shown or not. */
     fun bars(i: WindowInsets): Insets = i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { Insets(it.left, it.top, it.right, it.bottom) }

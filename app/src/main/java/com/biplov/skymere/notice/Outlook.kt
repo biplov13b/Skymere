@@ -23,7 +23,7 @@ private class Slot(val at: Long, val sky: Sky, val cold: Boolean, val chance: In
 /** The present hour and the 24 after it, as far as the forecast goes. An hour that a change of clocks leaves out is not counted twice. */
 private fun slots(f: Forecast, now: Long): List<Slot> {
     val ahead = f.ahead(now); val today = ahead.firstOrNull() ?: return emptyList(); val h = f.local(now).hour
-    return (h..h + 24).mapNotNull { n -> val i = today + n / 24; if (i !in ahead) null else f.reading(i, n % 24).let { r -> val hour = f.day(i)!!.hours[n % 24]; Slot(r.time * 1000, hour.sky, hour.temp <= 0, r.chance?.roundToInt()) } }.distinctBy { it.at }
+    return (h..h + 24).mapNotNull { n -> val i = today + n / 24; if (i !in ahead) null else f.reading(i, n % 24, now).let { r -> val hour = f.day(i, now)!!.hours[n % 24]; Slot(r.time * 1000, hour.sky, hour.temp <= 0, r.chance?.roundToInt()) } }.distinctBy { it.at }
 }
 /** The first hours of at least this level. A single dry hour between them does not end the rain. */
 private fun List<Slot>.stretch(least: Int): IntRange? {
@@ -36,7 +36,7 @@ private fun List<Slot>.spell(r: IntRange) = subList(r.first, r.last + 1).let { a
 
 /** Null when the forecast has run out. */
 fun outlook(p: Place, f: Forecast, now: Long, units: Units): Outlook? {
-    val today = f.today(now) ?: return null; val h = f.local(now).hour; val day = f.day(today, units.fahrenheit) ?: return null; val all = slots(f, now); val first = all.firstOrNull() ?: return null
+    val today = f.today(now) ?: return null; val h = f.local(now).hour; val day = f.day(today, now, units.fahrenheit) ?: return null; val all = slots(f, now); val first = all.firstOrNull() ?: return null
     fun later(t: Long) = f.local(t).let { it.toLocalDate() != f.local(now).toLocalDate() && it.hour >= 5 }
     /** "6 pm", or "9 am tomorrow". The small hours still belong to the night that comes. */
     fun hour(t: Long, plain: Boolean = false) = hourName(f.local(t).hour, units.clock24).lowercase() + if (!plain && later(t)) " tomorrow" else ""
@@ -50,7 +50,7 @@ fun outlook(p: Place, f: Forecast, now: Long, units: Units): Outlook? {
         else -> { val maybe = "${spell.kind} ${if (spell.likely) "likely" else "possible"} from "; line = maybe + hour(spell.from)
             more = (if (end == null) line else maybe + hour(spell.from, later(end)) + " to " + hour(end)) + chance }
     }
-    val feels = f.reading(today, h).feels?.let { "Feels like ${units.temp(it)}°. " } ?: ""; val degrees = day.hours.dropLast(1).map { it.temp }
+    val feels = f.reading(today, h, now).feels?.let { "Feels like ${units.temp(it)}°. " } ?: ""; val degrees = day.hours.dropLast(1).map { it.temp }
     return Outlook("${day.hours[h].temp}° in ${p.name}, ${day.label(h.toDouble(), units.clock24).replaceFirstChar(Char::lowercase)}", line, (if (more.isEmpty()) "" else "$more.\n") + "${feels}High ${degrees.max()}°, low ${degrees.min()}°.",
         day.hours[h].sky, nightAt(day.solar(h.toDouble())) > .5, next)
 }

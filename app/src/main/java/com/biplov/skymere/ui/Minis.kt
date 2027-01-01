@@ -108,7 +108,7 @@ internal class WeekMini(private val lifts: (SceneMotion) -> Lift) : Mini("Swipe 
     }
     @Composable override fun Over(l: SceneLayout) {
         val travel = (l.h - l.strip) * l.cell; SideEffect { lift.travel = travel.toFloat() }; val a = days[chosen]
-        val details = remember(chosen) { tiles(Reading(0, a.day.hours[14].temp.toDouble(), a.day.hours[14].temp - 3.0, 78.0, (a.chance ?: 0).toDouble(), 1.0, if (a.chance == 0) 0.0 else 13.6, 9000.0, 16.0, 315.0, 43.0, 1.0, 8.72, 16.97), null, 14, a.day, Units(), false) }
+        val details = remember(chosen) { tiles(Reading(0, a.day.hours[14].temp.toDouble(), a.day.hours[14].temp - 3.0, 78.0, (a.chance ?: 0).toDouble(), if (a.chance == 0) 0.0 else 13.6, 9000.0, 16.0, 315.0, 43.0, 1.0, 8.72, 16.97), null, 14, a.day, Units(), false) }
         if (lift.there) WeekPage(days, chosen, "${a.name} at 2 pm", details, { tones }, lift, false, PaddingValues(), Modifier.fillMaxWidth().height(with(LocalDensity.current) { travel.toDp() }).graphicsLayer { translationY = l.h * l.cell - lift.at * travel }) {}
     }
     private companion object { const val SAT = 2; val FRIDAY: LocalDate = LocalDate.of(2027, 1, 1) }

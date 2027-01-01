@@ -46,7 +46,7 @@ data class Tones(val dark: Color, val mid: Color, val soft: Color, val light: Co
 class Ahead(val at: Int, val date: LocalDate, val name: String, val full: String, val day: Day, val chance: Int?) {
     companion object {
         fun of(f: Forecast, now: Long, fahrenheit: Boolean = false) = f.ahead(now).mapIndexed { n, i -> val d = f.date(i); val w = d.dayOfWeek
-            Ahead(i, d, if (n == 0) "Today" else w.getDisplayName(NameLength.SHORT, Locale.ENGLISH), if (n == 0) "Today" else w.getDisplayName(NameLength.FULL, Locale.ENGLISH), f.day(i, fahrenheit)!!, f.chance(i)) }
+            Ahead(i, d, if (n == 0) "Today" else w.getDisplayName(NameLength.SHORT, Locale.ENGLISH), if (n == 0) "Today" else w.getDisplayName(NameLength.FULL, Locale.ENGLISH), f.day(i, now, fahrenheit)!!, f.chance(i)) }
     }
 }
 private fun say(s: Sky) = when (s) { Sky.CLEAR -> "sunny"; Sky.PARTLY_CLOUDY -> "partly cloudy"; Sky.CLOUDY -> "cloudy"; Sky.RAIN -> "rain"; Sky.STORM -> "thunderstorms"; Sky.SNOW -> "snow"; Sky.FOG -> "fog"; Sky.WIND -> "windy" }

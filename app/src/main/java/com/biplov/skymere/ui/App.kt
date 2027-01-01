@@ -70,12 +70,12 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     var guide by rememberSaveable { mutableStateOf(if (model.greeting) Guide.FIRST else Guide.NONE) }; var leaving by rememberSaveable { mutableStateOf(false) }; val lake = guide != Guide.NONE && !leaving
     val new = remember { guide == Guide.FIRST }; var curtain by remember { mutableStateOf(launch != null) }; var painted by remember { mutableStateOf(false) }
     val place = model.current ?: NOWHERE; val forecast = model.forecast(place); val today = forecast?.today(model.now)
-    val hot = model.units.fahrenheit
-    val days = remember(forecast, today, hot) { forecast?.let { Ahead.of(it, model.now, hot) } ?: emptyList() }
+    val hot = model.units.fahrenheit; val quarter = model.now / 900_000 // the present hour follows the weather every quarter of an hour
+    val days = remember(forecast, today, hot, quarter) { forecast?.let { Ahead.of(it, model.now, hot) } ?: emptyList() }
     // Another day stays chosen only until a city is opened, the app has been away for long, or that day is over.
     var choice by rememberSaveable(stateSaver = listSaver({ it?.toList() ?: emptyList() }, { if (it.isEmpty()) null else it[0] to it[1] })) { mutableStateOf<Pair<Long, Long>?>(null) }
     val chosen = choice?.takeIf { it.first == model.visit.toLong() }?.let { c -> days.indexOfFirst { it.date.toEpochDay() == c.second } }?.coerceAtLeast(0) ?: 0
-    val shown = remember(place, forecast, today, chosen, hot, lake) { if (lake) Sample.greeting else sceneOf(place, forecast, model.now, days.getOrNull(chosen)?.at, hot) }
+    val shown = remember(place, forecast, today, chosen, hot, lake, quarter) { if (lake) Sample.greeting else sceneOf(place, forecast, model.now, days.getOrNull(chosen)?.at, hot) }
     val motion = remember { SceneMotion(shown, if (lake) DAWN else hourNow(model)) }; SideEffect { motion.grey = grey }
     val last = remember { intArrayOf(model.visit) }; val had = remember { booleanArrayOf(shown.known) }; val dreamt = remember { booleanArrayOf(lake) }
     val lift = rememberLift(motion); val stood = remember { longArrayOf(place.id) }
@@ -124,7 +124,7 @@ fun App(model: WeatherModel, updates: Updates? = null, launch: Launch? = null) =
     var rehearsal by remember { mutableIntStateOf(0) }; var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!new) delay(1200); while (curtain || motion.busy) delay(100); for (step in 1..2) { rehearsal = step; delay(100) }; rehearsal = 0; delay(100); ready = true }
     // The open city in each of its scenes, for the card and the page that offer them.
-    val four = if (model.current != null && (scenes || carded || covers && (news || sheeted))) remember(place.copy(scene = 0), forecast, today, chosen, hot) { List(Look.SCENES) { Wallpapers.bare(sceneOf(place.copy(scene = it), forecast, model.now, days.getOrNull(chosen)?.at, hot)) } } else emptyList()
+    val four = if (model.current != null && (scenes || carded || covers && (news || sheeted))) remember(place.copy(scene = 0), forecast, today, chosen, hot, quarter) { List(Look.SCENES) { Wallpapers.bare(sceneOf(place.copy(scene = it), forecast, model.now, days.getOrNull(chosen)?.at, hot)) } } else emptyList()
     // What the settings cover is out of reach for screen readers too.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (setup || news) Modifier.clearAndSetSemantics {} else Modifier)) {
         var sceneLayout by remember { mutableStateOf<SceneLayout?>(null) }

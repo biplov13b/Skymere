@@ -26,7 +26,7 @@ fun unnamed(name: String, region: String, country: String, lat: Double, lon: Dou
 /** Open-Meteo: free for non-commercial use, no key. Calls block, so never use them on the interface thread. */
 class Service(private val get: (String) -> String = ::download) {
     /** The forecast as text, kept whole so later screens can use more of it. */
-    fun forecast(p: Place): String = get("https://api.open-meteo.com/v1/forecast?latitude=${number(p.lat)}&longitude=${number(p.lon)}&hourly=$HOURLY&daily=$DAILY&timezone=auto&forecast_days=7&timeformat=unixtime")
+    fun forecast(p: Place): String = get("https://api.open-meteo.com/v1/forecast?latitude=${number(p.lat)}&longitude=${number(p.lon)}&hourly=$HOURLY&daily=$DAILY&minutely_15=$QUARTERS&timezone=auto&forecast_days=7&forecast_minutely_15=24&timeformat=unixtime")
     /** Air quality comes from a service of its own and may fail on its own. */
     fun air(p: Place): String = get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${number(p.lat)}&longitude=${number(p.lon)}&hourly=us_aqi&timezone=auto&forecast_days=7&timeformat=unixtime")
     fun search(typed: String): List<Place> {
@@ -62,6 +62,8 @@ class Service(private val get: (String) -> String = ::download) {
 
     private companion object {
         const val HOURLY = "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day"
+        /** For the next six hours, so that the present stays right until the next fetch even in the background. */
+        const val QUARTERS = "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max"
     }
 }

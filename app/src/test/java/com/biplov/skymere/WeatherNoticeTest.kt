@@ -35,10 +35,10 @@ class WeatherNoticeTest {
     private val c: Application get() = RuntimeEnvironment.getApplication(); private val store get() = Store(File(c.filesDir, "weather")); private val notes get() = c.getSystemService(NotificationManager::class.java)
     private val mumbai = FAMOUS[0].place; private val delhi = FAMOUS[1].place; private val zone = ZoneId.of("Asia/Kolkata"); private var now = at(14); private var asks = 0; private var text = weather(); private val home = TimeZone.getDefault()
     private fun at(h: Int, m: Int = 10, day: Int = 0) = ZonedDateTime.of(2026, 12, 24, h, m, 0, 0, zone).plusDays(day.toLong()).toInstant().toEpochMilli()
-    /** Four days from midnight, dry and 30 degrees unless said otherwise. [codes] and [chances] are by hour from the first midnight. */
+    /** Four days from midnight, dry and 30 degrees unless said otherwise. [codes] and [chances] are by hour from the first midnight. The service tells rain at the end of its hour. */
     private fun weather(codes: Map<IntRange, Int> = emptyMap(), chances: Map<IntRange, Int> = emptyMap(), temp: (Int) -> Double = { 24.0 + it % 24 / 3 }, days: Int = 4, chance: Boolean = true): String {
         val from = ZonedDateTime.of(2026, 12, 24, 0, 0, 0, 0, zone).toEpochSecond(); val hours = List(days * 24) { it }; fun Map<IntRange, Int>.of(h: Int) = entries.firstOrNull { h in it.key }?.value ?: 0
-        return """{"timezone":"$zone","utc_offset_seconds":19800,"hourly":{"time":${hours.map { from + it * 3600L }},"temperature_2m":${hours.map(temp)},"apparent_temperature":${hours.map { temp(it) + 4 }},"weather_code":${hours.map { codes.of(it) }}${if (chance) ""","precipitation_probability":${hours.map { chances.of(it) }}""" else ""}},
+        return """{"timezone":"$zone","utc_offset_seconds":19800,"hourly":{"time":${hours.map { from + it * 3600L }},"temperature_2m":${hours.map(temp)},"apparent_temperature":${hours.map { temp(it) + 4 }},"weather_code":${hours.map { h -> codes.of(h - 1).takeIf { it > 50 } ?: codes.of(h).takeIf { it <= 50 } ?: 0 }}${if (chance) ""","precipitation_probability":${hours.map { chances.of(it - 1) }}""" else ""}},
             "daily":{"time":${List(days) { from + it * 86400L }},"sunrise":${List(days) { from + it * 86400L + 25200 }},"sunset":${List(days) { from + it * 86400L + 64800 }}}}"""
     }
     private fun say(text: String, t: Long = now, units: Units = Units()) = outlook(mumbai, Forecast(text, t), t, units)!!

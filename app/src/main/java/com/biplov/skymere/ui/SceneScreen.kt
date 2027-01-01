@@ -248,7 +248,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         // Under the edge of the screen the page is not kept up to date: nobody sees it, and the drag needs the time.
         val seen = remember { intArrayOf(hour) }; if (lift.there || preview) seen[0] = hour
         val at = seen[0]; val a = week.days[chosen]; val air = model.air(place)
-        val tiles = remember(forecast, air, a, at, units) { forecast?.let { tiles(it.reading(a.at, at), air, at, a.day, units, place.lat < 0) } ?: emptyList() }
+        val tiles = remember(forecast, air, a, at, units) { forecast?.let { tiles(it.reading(a.at, at, model.now), air, at, a.day, units, place.lat < 0) } ?: emptyList() }
         val side = safe.asPaddingValues().let { PaddingValues(start = it.calculateStartPadding(direction), end = it.calculateEndPadding(direction), bottom = it.calculateBottomPadding()) }
         WeekPage(week.days, chosen, "${a.name} at ${hourName(at, clock24).replaceFirstChar(Char::lowercase)}", tiles, { tones }, lift, maxWidth >= 840.dp || l.wide && maxWidth >= 640.dp, side,
             Modifier.fillMaxWidth().height(with(density) { ((l.h - l.strip) * l.cell).toDp() }).graphicsLayer {

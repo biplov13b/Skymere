@@ -11,7 +11,7 @@ class LiveCheck {
         val s = Service(); val now = System.currentTimeMillis()
         val typed = listOf("Pune", "Reykjavik", "Longyearbyen", "Ushuaia", "Kathmandu", "Apia", "Chatham", "Leh", "São Paulo", "東京", "Nuuk", "Yakutsk")
         for (p in FAMOUS.map { it.place } + typed.mapNotNull { t -> s.search(t).firstOrNull().also { if (it == null) println("$t: nothing found") } }) {
-            val f = Forecast(s.forecast(p), now); val i = f.today(now); val d = i?.let(f::day); val h = f.local(now).hour
+            val f = Forecast(s.forecast(p), now); val i = f.today(now); val d = i?.let { f.day(it, now) }; val h = f.local(now).hour
             check(d != null && d.hours.size == 25) { "${p.name}: no day" }
             println("${p.name}, ${p.where}: ${f.local(now).toLocalTime().withNano(0)} ${d.hours[h].temp} C ${d.label(h.toDouble(), true)}, sun ${d.light} %.1f to %.1f, picture ${p.city ?: "lake"}, days ${(0..6).count { f.day(it) != null }}".format(d.sunrise, d.sunset))
         }

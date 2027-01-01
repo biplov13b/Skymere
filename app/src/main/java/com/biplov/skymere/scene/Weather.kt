@@ -23,7 +23,7 @@ fun screen(x: Int, y: Int) = SCREEN[(y and 7) * 8 + (x and 7)]
 enum class Sky { CLEAR, PARTLY_CLOUDY, CLOUDY, RAIN, STORM, SNOW, WIND, FOG; val wet get() = this == RAIN || this == STORM || this == SNOW }
 
 /** One hour of a forecast. [strength] runs 0 to 1: a drizzle is rain at .35, a downpour rain at 1. */
-class Hour(val temp: Int, val sky: Sky = Sky.CLEAR, val strength: Double = if (sky == Sky.RAIN || sky == Sky.SNOW) .75 else 1.0, val freezing: Boolean = false)
+data class Hour(val temp: Int, val sky: Sky = Sky.CLEAR, val strength: Double = if (sky == Sky.RAIN || sky == Sky.SNOW) .75 else 1.0, val freezing: Boolean = false)
 
 /** How much of each kind of weather there is at a moment, 0 to 1. */
 data class Levels(val storm: Double = 0.0, val rain: Double = 0.0, val bolt: Double = 0.0, val snow: Double = 0.0, val fog: Double = 0.0, val wind: Double = 0.0) {
