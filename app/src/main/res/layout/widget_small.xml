@@ -7,6 +7,6 @@
     <ImageView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitStart" android:importantForAccessibility="no" />
     <FrameLayout android:id="@+id/refresh" style="@style/WidgetButton" android:layout_gravity="bottom|end" android:contentDescription="@string/widget_refresh">
         <ImageView android:id="@+id/refresh_face" style="@style/WidgetFace.Small" android:src="@drawable/widget_refresh" />
-        <ProgressBar android:id="@+id/busy" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
+        <ProgressBar android:id="@+id/busy" android:layout_width="16dp" android:layout_height="16dp" android:layout_gravity="center" android:indeterminate="true" android:indeterminateTint="#FFF" android:visibility="gone" />
     </FrameLayout>
 </FrameLayout>

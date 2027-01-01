@@ -22,7 +22,7 @@
             <FrameLayout android:id="@+id/after" android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             <FrameLayout android:id="@+id/refresh" style="@style/WidgetButton" android:contentDescription="@string/widget_refresh">
                 <ImageView android:id="@+id/refresh_face" style="@style/WidgetFace" android:src="@drawable/widget_refresh" />
-                <ProgressBar android:id="@+id/busy" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
+                <ProgressBar android:id="@+id/busy" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:indeterminate="true" android:indeterminateTint="#FFF" android:visibility="gone" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>

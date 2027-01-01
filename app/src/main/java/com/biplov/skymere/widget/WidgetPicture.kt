@@ -91,7 +91,8 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
             v.bottom(p, inks); v.removeAllViews(R.id.way)
             if (steps > 0) v.addView(R.id.way, RemoteViews(c.packageName, R.layout.widget_way).apply { for (print in way.reversed()) addView(R.id.steps, step(p, print)) })
             // The ground goes on behind the pictures, for a widget that is higher than it was said to be.
-            val panel = picture(p, prints[0], p.split, p.height); v.setImageViewBitmap(R.id.panel, panel); if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(android.R.id.background, "setBackgroundTintList", ColorStateList.valueOf(panel.getPixel(0, panel.height - 1))) // Android 11 and older leave the ground dark
+            val panel = picture(p, prints[0], p.split, p.height); v.setImageViewBitmap(R.id.panel, panel); val ground = panel.getPixel(0, panel.height - 1)
+            if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(android.R.id.background, "setBackgroundTintList", ColorStateList.valueOf(ground)) else v.setInt(android.R.id.background, "setBackgroundColor", ground)
             for ((view, on) in listOf(R.id.between to p.row, R.id.after to !p.row, R.id.half to p.beside)) v.setViewVisibility(view, if (on) View.VISIBLE else View.GONE)
             for (view in intArrayOf(R.id.back, R.id.next)) v.setViewVisibility(view, if (face.scene.known) View.VISIBLE else View.INVISIBLE)
             for ((view, by) in listOf(R.id.back to -1, R.id.next to 1)) {
@@ -108,10 +109,9 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
     }
 
     private fun button(v: RemoteViews, id: Int, inks: LabelInks, alpha: Float) {
-        if (Build.VERSION.SDK_INT >= 31) { v.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(ColorUtils.blendARGB(inks.dark, inks.light, .16f))); v.setColorStateList(id, "setImageTintList", ColorStateList.valueOf(inks.light)) }
-        // Android 11 and older cannot tint a view from a widget: the ring is left out and the sign is coloured by itself.
-        else { v.setInt(id, "setBackgroundResource", android.R.color.transparent); v.setInt(id, "setColorFilter", inks.light) }
-        v.setFloat(id, "setAlpha", alpha)
+        if (Build.VERSION.SDK_INT >= 31) { v.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(ColorUtils.blendARGB(inks.dark, inks.light, .16f))); v.setColorStateList(id, "setImageTintList", ColorStateList.valueOf(inks.light)); v.setFloat(id, "setAlpha", alpha) }
+        // Android 11 and older take neither a tint nor setAlpha from a widget, and show an error in place of one that asks for them. Their face has its colour in drawable/widget_button.
+        else { v.setInt(id, "setColorFilter", inks.light); v.setInt(id, "setImageAlpha", (alpha * 255).roundToInt()) }
     }
     private fun tap(action: String, face: Face): PendingIntent = PendingIntent.getBroadcast(c, face.id, Intent(c, if (face.small) SmallWidget::class.java else LargeWidget::class.java).setAction(action).putExtra(EXTRA_APPWIDGET_ID, face.id).putExtra(SkyWidget.HOUR, face.hour).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), FLAGS)
 
