@@ -35,6 +35,8 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
     @Volatile var still = false
     /** No lightning, for a widget: there it would strike again every two seconds. */
     @Volatile var calm = false
+    /** Where the picture is when somebody pulls it down for new weather. */
+    val pull = Pull()
     /** Greys instead of colours. */
     @Volatile var grey = false
     val dragging get() = mode == Mode.DRAG
@@ -87,11 +89,11 @@ class SceneMotion(place: ScenePlace, startHour: Double) {
     val rainTime get() = if (still) 0.0 else floor(clock * 24 + .001) / 24
 
     /** True while the picture needs every frame the display can show. */
-    val busy get() = faded != (if (numbers) 0.0 else 1.0) || mode != Mode.REST || press > 0 || temperature != shownTemp() || sinceStrike < 1.2
+    val busy get() = pull.busy || faded != (if (numbers) 0.0 else 1.0) || mode != Mode.REST || press > 0 || temperature != shownTemp() || sinceStrike < 1.2
     private fun shownTemp() = floor(day.temp(hour.coerceIn(0.0, day.last.toDouble())) + .5)
 
     fun step(seconds: Double) {
-        val dt = seconds.coerceIn(0.0, .06); clock += dt; owed += dt
+        val dt = seconds.coerceIn(0.0, .06); clock += dt; owed += dt; pull.still = still; pull.step(dt)
         if (still) { owed = 0.0; hour = target.coerceIn(0.0, day.last.toDouble()); speed = 0.0; if (!dragging) mode = Mode.REST; press = 0.0; temperature = shownTemp(); rolling = 0.0 }
         val gone = if (numbers) 0.0 else 1.0; if (still || fadeNow) { fadeNow = false; faded = gone } else if (faded != gone) faded = if (gone > faded) min(1.0, faded + dt / FADE) else maxOf(0.0, faded - dt / FADE)
         if (leap) { leap = false; hour = target.coerceIn(0.0, day.last.toDouble()); speed = 0.0; mode = Mode.REST; jump = true }

@@ -85,7 +85,7 @@ class SceneDrawer(context: Context, private val motion: SceneMotion, private val
     private fun paint(l: SceneLayout, now: Long) {
         val fresh = last == 0L; var left = if (fresh) 0.0 else ((now - last) / 1e9).coerceIn(0.0, if (easy) .25 else .06); last = now
         do { motion.step(left); left -= .06 } while (left > 0) // a step takes at most .06
-        val now0 = "${motion.worldTime} ${if (quick()) motion.rainTime else 0} ${motion.hour} ${System.identityHashCode(motion.place)} ${motion.still} ${System.identityHashCode(l)} ${motion.veil} ${motion.rise} ${motion.hush} ${motion.faded} ${motion.grey}"
+        val now0 = "${motion.worldTime} ${if (quick()) motion.rainTime else 0} ${motion.hour} ${System.identityHashCode(motion.place)} ${motion.still} ${System.identityHashCode(l)} ${motion.veil} ${motion.rise} ${motion.hush} ${motion.faded} ${motion.grey} ${motion.pull.key}"
         if (!fresh && !motion.busy && gl?.turning != true && now0 == drawn) return
         drawn = now0
         val g = gl ?: return

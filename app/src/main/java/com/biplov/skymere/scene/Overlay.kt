@@ -27,7 +27,7 @@ class Overlay(private val l: SceneLayout, private val out: ByteArray) {
     fun draw(m: SceneMotion, lift: Int = 0, rise: Float = 0f) {
         if (m.place.train && !l.card) train(m)
         if (!m.place.known) return
-        val gone = max(m.veil / .6, m.faded); if (gone < 1) temperature(m.temperature, gone, l.digitsY + lift)
+        val gone = max(m.veil / .6, m.faded); if (gone < 1) temperature(m.temperature, gone, l.digitsY + lift + m.pull.drop)
         val away = max(rise * 2.5, m.hush.toDouble()); if (away < 1 && !l.card) strip(m, l.barBase + lift - round((l.h - l.strip) * rise.toDouble()), away)
     }
 
@@ -41,12 +41,12 @@ class Overlay(private val l: SceneLayout, private val out: ByteArray) {
             val swell = exp(-far * far * .42) * 2.2
             val rumble = if (since < 1100) sin(since / 46 - far * 1.5) * 2.6 * exp(-since / 260) * exp(-far * .13) else 0.0 // thunder runs out through the bars
             val duck = ((far - .95 - (bar - 6) * .05) / .6).coerceIn(0.0, 1.0) // bars sink as the marker passes over them
-            val tall = round(max(2.0, 2.6 + day.rise(i) + swell + rumble) * duck * 2)
+            val tall = round(max(2.0, 2.6 + m.pull.bar(i, day.rise(i) + swell) + rumble) * duck * 2)
             val now = day.levels(i.toDouble()); val falls = max(now.rain, now.snow) > .3
             for (j in 0 until tall) for (k in 0 until bar) if (!falls || (j + k) and 1 == 0 || j == tall - 1) dot(x + k, base - 1 - j, if (i < h) 2 else 1)
         }
         val now = day.levels(h); val rain = now.rain; val night = nightAt(day.solar(h))
-        val r = (4.6 + m.press * .9 - rain * .1) * 2; val cx = round(thumb - .5); val cy = base - 17
+        val r = (4.6 + m.press * .9 - rain * .1) * 2; val cx = round(thumb - .5); val cy = base - 17 + m.pull.sink
         fun half(dy: Double, r: Double): Double {
             val circle = if (abs(dy) > r) -1.0 else sqrt(r * r - dy * dy)
             if (dy >= 0) return circle

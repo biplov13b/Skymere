@@ -13,6 +13,7 @@ import com.biplov.skymere.data.*
 import com.biplov.skymere.data.Place.Companion.NOWHERE
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -119,7 +120,11 @@ class WeatherModel(private val store: Store, private val service: Service, priva
     fun tick() { now = clock(); current?.let(::refresh) }
     fun refreshAll() = places.forEach { refresh(it) }
 
-    private companion object { /** Away for so long means that the app has been opened again. */ const val AWAY = 5 * 60_000L }
+    /** Somebody has pulled the picture of [p] down. The answer takes a moment at least, or nobody would see that anything was asked. */
+    fun pull(p: Place) { unhurried = clock() + MOMENT; refresh(p, asked = true) }
+    private var unhurried = 0L
+    private suspend fun linger() = delay((unhurried - clock()).coerceIn(0, MOMENT))
+    private companion object { /** Away for so long means that the app has been opened again. */ const val AWAY = 5 * 60_000L; const val MOMENT = 900L }
 
     /** Asks for new weather when it is time, or at once when it is [asked] for. */
     fun refresh(p: Place, asked: Boolean = false) {
@@ -131,7 +136,7 @@ class WeatherModel(private val store: Store, private val service: Service, priva
         val land = if (p.city == null && p.facts == null) viewModelScope.launch { learn(p) } else null
         viewModelScope.launch {
             try {
-                val f = withContext(io) { val text = service.forecast(p); val at = clock(); val f = try { Forecast(text, at) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; store.save(p.id, text, at); f }
+                val f = try { withContext(io) { val text = service.forecast(p); val at = clock(); val f = try { Forecast(text, at) } catch (e: Exception) { throw ServiceException(Trouble.FAULT, e) }; store.save(p.id, text, at); f } } finally { linger() }
                 if (land != null) withTimeoutOrNull(2500) { land.join() } // so the landscape does not change under the first look
                 forecasts[p.id] = f; troubles -= p.id; pace.worked(); now = clock()
             } catch (e: ServiceException) { troubles[p.id] = e.trouble; pace.failed(clock()) } finally { asking -= p.id }

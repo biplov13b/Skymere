@@ -87,6 +87,10 @@ class ModelTest {
         val again = model(); assertEquals(2, calls); again.resume(); settle(); assertEquals("started anew", 3, calls); fail = Trouble.UNREACHABLE; again.pause(); time += 6 * 60_000; again.resume(); settle(); assertNotNull("the last known weather stays", again.forecast(a))
         fail = Trouble.BUSY; for (i in 1..3) { again.pause(); time += 6 * 60_000; again.resume(); settle() }; fail = null; again.pause(); time += 6 * 60_000; again.resume(); settle(); assertNull("a failure before does not keep it waiting", again.trouble(a)); assertEquals(time, again.forecast(a)!!.fetchedAt)
     }
+    @Test fun aPullTakesItsMoment() {
+        val m = model(); m.open(a); settle(); m.pull(a); m.pull(a); queue.scheduler.advanceTimeBy(850); assertTrue(m.loading(a)); queue.scheduler.advanceTimeBy(100); assertFalse(m.loading(a)); assertEquals("fresh or not, and once", 2, calls); assertNull(m.trouble(a))
+        fail = Trouble.UNREACHABLE; m.pull(a); queue.scheduler.advanceTimeBy(850); assertTrue(m.loading(a)); settle(); assertEquals(Trouble.UNREACHABLE, m.trouble(a)); assertNotNull(m.forecast(a))
+    }
 
     @Test fun returnsToThePresentHourAfterALongBreak() {
         val m = model(); m.open(a); settle(); val v = m.visit; m.pause(); time += 5 * 60_000; m.resume(); assertEquals(v, m.visit); m.pause(); time += 31 * 60_000; m.resume(); assertEquals(v + 1, m.visit)

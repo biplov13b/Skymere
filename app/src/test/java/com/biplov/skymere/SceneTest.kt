@@ -41,6 +41,17 @@ class SceneTest {
 
     @Test fun followsTheFingerClosely() { val m = motion(); m.drag(16.0); m.run(.25); assertEquals(16.0, m.hour, .1); m.drag(16.3); m.run(.1); assertEquals(16.3, m.hour, .1) }
 
+    /** Pressed down, a wave while it asks, and up again one after the other. */
+    @Test fun aPullPressesTheBars() {
+        val m = motion(); val p = m.pull; val l = phone(); fun high(h: Int): Int { val o = overlay(l, m); val x = l.barX(h.toDouble()).toInt(); return (1..60).count { o[((l.barBase - it) * l.w + x) * 4 + 3] > 0 } }; fun bars() = (0..24 step 4).filter { it != 12 }.map(::high)
+        val full = bars(); val top = { overlay(l, m).let { o -> (0 until l.h).first { y -> (l.digitsLeft until l.digitsRight).any { x -> o[(y * l.w + x) * 4 + 3] > 0 } } } }; val rest = top(); assertFalse(p.busy); assertTrue(p.free)
+        p.hold(40.0); assertFalse(p.ready); assertTrue(m.busy); assertTrue(bars().zip(full).all { (a, b) -> a < b }); assertTrue(p.drop in 1..16); assertEquals(rest + p.drop, top()); assertEquals("caught where it is", 40.0, p.travel, .01)
+        assertFalse("not far enough", p.letGo()); m.run(1.5); assertFalse(m.busy); assertEquals(full, bars()); assertEquals(rest, top())
+        p.hold(97.0); assertFalse(p.ready); p.hold(99.0); assertTrue(p.ready); assertTrue("flat", bars().all { it <= 5 }); assertFalse("taken away by Android", p.letGo(false)); m.run(1.5); p.hold(500.0); assertTrue(p.drop <= 29)
+        assertTrue(p.letGo()); assertFalse(p.free); assertFalse(p.ask()); p.hold(200.0); val seen = HashSet<List<Int>>(); repeat(100) { m.run(.016); seen += bars() }; assertTrue("a wave", seen.size > 20); assertEquals(rest, top()); assertTrue(m.busy)
+        p.answered(); m.run(.2); bars().let { assertTrue("the first ones stand before the last", it.first() > 5 && it.last() <= 5) }; m.run(.7); assertFalse(m.busy); assertTrue(p.free); assertEquals(full, bars()); p.answered(); assertFalse(m.busy)
+        assertTrue(p.ask()); p.end(); m.run(1.0); assertFalse(m.busy); m.still = true; m.run(.05); p.hold(120.0); assertTrue(p.ready); assertTrue(p.letGo()); assertEquals("without motion", 0, p.drop); val flat = bars(); m.run(.3); assertEquals(flat, bars()); p.answered(); m.run(.02); assertEquals(full, bars()); assertFalse(m.busy)
+    }
     @Test fun releaseSettlesOnTheNearestHour() {
         val m = motion(); m.drag(13.4); m.run(.3); m.release(); m.run(3.0)
         assertEquals(13.0, m.hour, 0.0); assertFalse(m.dragging); assertFalse(m.busy)

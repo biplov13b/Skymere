@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -62,6 +63,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.biplov.skymere.R
 import com.biplov.skymere.WeatherModel
 import com.biplov.skymere.data.Place
+import com.biplov.skymere.data.Trouble
 import com.biplov.skymere.data.ageText
 import com.biplov.skymere.gl.SceneView
 import com.biplov.skymere.scene.*
@@ -104,6 +106,9 @@ internal val HEAD = ARROW + TO_GEAR + GEAR
 private const val RETURN_MS = 3000L
 /** The same after the week was closed, when nothing has to come to rest. */
 private const val CLOSED_MS = 2000L
+/** What is said while the picture is pulled down, and how long the result stays there. */
+private const val READY = "Let go to refresh"; private const val ASKING = "Getting the weather"; private const val NEW = "Updated just now"
+private const val NEW_MS = 2200L; private const val LOST_MS = 2600L
 /** One day turning into another, the same time as the picture takes. */
 private const val TURN_NS = 340_000_000f
 /** From the foot of the bars to the arrow under their labels. */
@@ -134,19 +139,19 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
     var hour by remember { mutableIntStateOf(motion.nearestHour) }
     var inks by remember { mutableStateOf(LabelInks.of(motion)) }
     var tones by remember { mutableStateOf(tonesOf(motion)) }
-    val exact = remember { mutableFloatStateOf(motion.hour.toFloat()) }
+    val exact = remember { mutableFloatStateOf(motion.hour.toFloat()) }; var drop by remember { mutableIntStateOf(0) }
     val preview = LocalInspectionMode.current // no graphics chip there, only the labels
     val scene = remember { if (preview) null else SceneView(context, motion, onPainted) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
-        if (preview) return@LaunchedEffect
+        if (preview) { motion.still = true; motion.pull.still = true; return@LaunchedEffect }
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             motion.still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             scene?.setActive(!hidden)
             // When another day or black and white takes over, the colours of the words change over together with the picture.
             var day = motion.day; var grey = motion.grey; var since = 0L; var was = inks; var wasTones = tones
             try { while (true) withFrameNanos { now ->
-                exact.floatValue = motion.hour.toFloat(); hour = motion.nearestHour
+                exact.floatValue = motion.hour.toFloat(); hour = motion.nearestHour; drop = motion.pull.drop
                 if (motion.day !== day || motion.grey != grey) { day = motion.day; grey = motion.grey; since = now; was = inks; wasTones = tones }
                 val k = if (motion.still) 1f else ((now - since) / TURN_NS).coerceAtMost(1f); val a = LabelInks.of(motion); val b = tonesOf(motion)
                 inks = if (k < 1) a.after(was, k) else a; tones = if (k < 1) b.after(wasTones, k) else b
@@ -173,8 +178,17 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
         if (chosen > 0) today?.invoke(0); if (!motion.dragging) motion.glideTo(present)
     }
 
+    // Pulled down, the picture asks for new weather. What comes of it is said for a moment where the weather stands.
+    var note by remember { mutableStateOf<String?>(null) }; var asked by remember { mutableStateOf(false) }
+    val loading = model.loading(place); val trouble = model.trouble(place)
+    LaunchedEffect(place.id, shown.known) { asked = false; note = null; motion.pull.end() }
+    LaunchedEffect(asked, loading) { if (asked && !loading) { asked = false; motion.pull.answered(); note = if (trouble == null) NEW else if (trouble == Trouble.UNREACHABLE) "No connection" else trouble.says } }
+    LaunchedEffect(note) { if (note != null && note != READY && note != ASKING) { delay(if (note == NEW) NEW_MS else LOST_MS); note = null } }
+    val ask by rememberUpdatedState { asked = true; note = ASKING; model.pull(place) }
+    val pulled = remember { Pulled({ drop = motion.pull.drop; val on = motion.pull.ready; if (on != (note == READY)) { note = if (on) READY else null; if (on && model.settings.ticks) view.tick() } }) { ask() } }
+
     var current by remember { mutableStateOf<SceneLayout?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().then(current?.takeIf { shown.known }?.let { l -> Modifier.dragScene(motion, l, lift, { held = it; moves++ }) { if (model.settings.ticks) view.tick(firm = it) } } ?: Modifier)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(current?.takeIf { shown.known }?.let { l -> Modifier.dragScene(motion, l, lift, pulled, { held = it; moves++ }) { if (model.settings.ticks) view.tick(firm = it) } } ?: Modifier)) {
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val insets = with(density) { Insets(safe.getLeft(this, direction), safe.getTop(this), safe.getRight(this, direction), safe.getBottom(this)) }
         val measurer = rememberTextMeasurer()
@@ -197,7 +211,8 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
 
         if (lift != null) Strip(lift, with(density) { (l.strip * l.cell).toDp() })
         var head by remember { mutableStateOf(IntSize.Zero) } // the name with its arrow
-        Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha } // the pill is larger than the words
+        fun GraphicsLayerScope.follow() { translationY = (drop * l.cell).toFloat() } // the words come down with the temperature
+        Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { follow(); alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha } // the pill is larger than the words
             .clickable(remember { MutableInteractionSource() }, null, onClickLabel = if (open) "Close the city list" else "Choose a city", role = Role.Button, onClick = onPlaces)) {
             Row(Modifier.onSizeChanged { head = it }.onGloballyPositioned { onName(it.boundsInRoot()) }.drawBehind { // the name stays sharp in a pill of the menu's colour
                 val k = (veil() * 2).coerceAtMost(1f); if (k == 0f) return@drawBehind
@@ -209,13 +224,13 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
             }
             val small = TextStyle(light, 17.sp, FontWeight.Normal, fontFamily = Sans, shadow = edge)
             Column(Modifier.graphicsLayer { alpha = 1 - (veil() * 2.5f).coerceAtMost(1f) }.then(if (open) Modifier.clearAndSetSemantics {} else Modifier)) {
-                BasicText(said, Modifier.padding(top = 3.dp, end = 24.dp).semantics { if (!shown.known) liveRegion = LiveRegionMode.Polite }, small, maxLines = if (shown.known) 1 else 2)
+                Crossfade(note, animationSpec = tween(220), label = "said") { n -> BasicText(n ?: said, Modifier.padding(top = 3.dp, end = 24.dp).semantics { if (!shown.known || n != null && n != READY) liveRegion = LiveRegionMode.Polite }, small, maxLines = if (shown.known) 1 else 2) }
                 if (age != null) BasicText(age, Modifier.padding(top = 2.dp), small.copy(fontSize = 14.sp), maxLines = 1)
                 if (!shown.known && !model.loading(place)) Press("Try again", remember(inks) { Inks4(motion.palette()) }, Modifier.padding(top = 12.dp)) { model.refresh(place, asked = true) }
                 Spacer(Modifier.height(12.dp))
             }
         }
-        Gear({ head.height }, veil, light, Color(inks.dark), Color(inks.sky), Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(head.width, 0) }.graphicsLayer { alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha }, news,
+        Gear({ head.height }, veil, light, Color(inks.dark), Color(inks.sky), Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(head.width, 0) }.graphicsLayer { follow(); alpha = back.value; compositingStrategy = CompositingStrategy.ModulateAlpha }, news,
             Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the settings", role = Role.Button, onClick = onSettings).semantics { contentDescription = if (news) "Settings. A new version is available." else "Settings" })
         if (!shown.known) return@BoxWithConstraints
         // The labels go out of focus together with the picture under them, and leave with the bars when the week comes up.
@@ -243,6 +258,7 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
                 stateDescription = "${hourName(hour, clock24)}, $temp ${units.degrees}, ${said.lowercase()}"
                 progressBarRangeInfo = ProgressBarRangeInfo(hour.toFloat(), 0f..shown.day.last.toFloat(), maxOf(0, shown.day.last - 1))
                 setProgress { motion.glideTo(it.toDouble()); moves++; true }
+                customActions = listOf(CustomAccessibilityAction("Check the weather now") { if (motion.pull.ask()) ask(); true })
             })
         if (week == null || lift == null || week.days.isEmpty()) return@BoxWithConstraints
         // The gestures of the whole scene answer for the arrow too, so that a swipe can start on it.
@@ -290,18 +306,21 @@ private fun tonesOf(m: SceneMotion) = Tones.of(m.palette())
 /** A light tick to be felt, or a [firm] one. Phones with touch feedback turned off stay still. */
 internal fun View.tick(firm: Boolean = false) { performHapticFeedback(if (firm) HapticFeedbackConstants.VIRTUAL_KEY else if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK) }
 
+/** What a pull does: [moved] with every move of the finger and when it leaves, [asks] when that asks for new weather. */
+private class Pulled(val moved: () -> Unit, val asks: () -> Unit)
+
 /**
- * Drags the day sideways and the week up. With the week open a tap brings the scene back. On the bars the marker comes to the finger at once; elsewhere the finger must first move.
- * A finger that then goes up from the bars wanted the week after all, and the hour goes back to where it was.
+ * Drags the day sideways, the week up and the picture down. With the week open a tap brings the scene back. On the bars the marker comes to the finger at once; elsewhere the finger must first move.
+ * A finger that then goes up or down from the bars wanted something else after all, and the hour goes back to where it was.
  * [tick] is called at every hour the finger reaches, firmly where rain or snow begins.
  */
-private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?, hold: (Boolean) -> Unit, tick: (firm: Boolean) -> Unit) = pointerInput(l, lift) {
+private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?, pulled: Pulled, hold: (Boolean) -> Unit, tick: (firm: Boolean) -> Unit) = pointerInput(l, lift) {
     val slop = 8.dp.toPx(); val arrow = l.barBase * l.cell + ((if (l.wide) ARROW_TOP_WIDE else ARROW_TOP) - 6.dp).toPx()
     awaitEachGesture {
-        val down = awaitFirstDown(); val at = lift?.at ?: 0f
+        val down = awaitFirstDown(requireUnconsumed = false); val at = lift?.at ?: 0f // it may also begin on the name or the gear, which still answer to a tap
         if (lift != null && down.position.y > size.height - at * lift.travel) return@awaitEachGesture // the page looks after itself
         val onArrow = lift != null && at == 0f && down.position.y > arrow; val onBars = at == 0f && !onArrow && down.position.y > (l.bank - 4) * l.cell
-        val speed = VelocityTracker(); val before = motion.target; var ticked = motion.nearestHour; var held = false; var lifting = false; var settled = false
+        val speed = VelocityTracker(); val before = motion.target; var ticked = motion.nearestHour; var held = false; var lifting = false; var settled = false; val pull = motion.pull; var pulling = false; var from = 0f
         fun follow(x: Float) {
             if (!held) hold(true); held = true; motion.drag(l.hourAt(x))
             val h = motion.target.roundToInt().coerceIn(0, motion.day.last)
@@ -316,6 +335,7 @@ private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?,
                 if (!e.pressed) {
                     if (e.isConsumed) break // taken over, such as by a swipe back from the edge
                     if (lifting && at > 0f && (e.position - down.position).getDistance() < slop) { lift?.show(false); done = true; e.consume() } // a tap while it moves
+                    else if (pulling) { done = true; if (pull.letGo()) pulled.asks() else pulled.moved(); e.consume() }
                     else if (lifting) { lift?.letGo(speed.calculateVelocity().y); done = true; e.consume() }
                     else if (held) { motion.release(speed.calculateVelocity().x / ((l.barX(1.0) - l.barX(0.0)) * l.cell)); e.consume() }
                     else if (at == 1f && !settled) lift?.show(false) // a tap on what is left of the picture
@@ -327,13 +347,16 @@ private fun Modifier.dragScene(motion: SceneMotion, l: SceneLayout, lift: Lift?,
                     if (e.isConsumed && !held) break
                     val d = e.position - down.position
                     if (abs(d.y) > slop && abs(d.y) >= abs(d.x)) {
-                        if (lift == null) { if (!held) break } else { if (held) { motion.release(); motion.glideTo(before); held = false; hold(false) }; lifting = true; y = e.position.y }
+                        if (lift == null) { if (!held) break } else {
+                            if (held) { motion.release(); motion.glideTo(before); held = false; hold(false) }
+                            if (d.y > 0 && at == 0f && pull.free) { pulling = true; from = e.position.y - (pull.travel * l.cell).toFloat(); hold(true) } else lifting = true
+                            y = e.position.y }
                     } else if (abs(d.x) <= slop && !held) continue
-                    if (abs(d.x) > slop || lifting) settled = true
+                    if (abs(d.x) > slop || lifting || pulling) settled = true
                 }
-                if (lifting) { lift?.by(e.position.y - y); y = e.position.y } else follow(e.position.x)
+                if (pulling) { pull.hold(((e.position.y - from) / l.cell).toDouble()); pulled.moved() } else if (lifting) { lift?.by(e.position.y - y); y = e.position.y } else follow(e.position.x)
                 e.consume()
             }
-        } finally { if (lifting && !done) lift?.letGo(0f); if (motion.dragging) motion.release(); if (held) hold(false) }
+        } finally { if (pulling) { if (!done) { pull.letGo(false); pulled.moved() }; hold(false) }; if (lifting && !done) lift?.letGo(0f); if (motion.dragging) motion.release(); if (held) hold(false) }
     }
 }
