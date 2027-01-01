@@ -55,7 +55,7 @@ Skymere shows the weather as a small pixel-art picture. It changes with the city
 
 - **A picture for each place.** Every city gets its own scene, shaped by facts about it such as height, sea, yearly rain and country. The same place keeps its look until you change it. More cities get artwork of their own over time: [ask for yours](https://github.com/biplov13b/Skymere/issues/new?template=city_request.yml).
 - **Change scene.** Every city has four scenes to choose from. Tap the city name, then "Change scene". Widgets and the live wallpaper show the one you choose.
-- **Drag through the day.** Move sideways on the picture or the chart. Shortly after you let go, the scene returns to the present hour.
+- **Drag through the day.** Move sideways on the picture or the chart. Shortly after you let go, the scene returns to the present hour. While the next 7 days are open, it stays on the hour you chose.
 - **Real light.** Day and night follow the sunrise and sunset of the place, including places where the sun stays up or down all day.
 - **The next 7 days.** Swipe up for low, high and chance of rain. Tap a day to see it in the scene.
 - **Details for the chosen hour.** Rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
