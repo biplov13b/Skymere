@@ -13,11 +13,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 
 /** Where the phone is, to about a kilometre and only when the user allows it. */
@@ -61,7 +60,7 @@ class Here(private val context: Context) {
                 override fun onError(message: String?) { if (done.isActive) done.resume(null) }
             })
         }
-        // Android 12 and older only have the blocking call, so it runs off the main thread.
-        return withContext(Dispatchers.IO) { try { @Suppress("DEPRECATION") Geocoder(context, Locale.ENGLISH).getFromLocation(lat, lon, 1)?.firstOrNull() } catch (e: Exception) { null } }
+        // Android 12 and older only have a call that blocks. It gets a thread of its own, so that nobody waits for it longer than they want to.
+        return suspendCancellableCoroutine { done -> thread { val found = try { @Suppress("DEPRECATION") Geocoder(context, Locale.ENGLISH).getFromLocation(lat, lon, 1)?.firstOrNull() } catch (e: Exception) { null }; if (done.isActive) done.resume(found) } }
     }
 }
