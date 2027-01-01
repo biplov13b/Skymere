@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -45,16 +46,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(model, updates, launch)
             LaunchedEffect(model.settings.grey) { val grey = model.settings.grey // Android's launch screen comes before the app, so it has to know already
-                splashScreen.setSplashScreenTheme(if (grey) R.style.GreyLaunch else 0); window.setBackgroundDrawable(ColorDrawable(getColor(if (grey) R.color.night_grey else R.color.night))) }
+                if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(if (grey) R.style.GreyLaunch else 0); window.setBackgroundDrawable(ColorDrawable(getColor(if (grey) R.color.night_grey else R.color.night))) }
         }
     }
     /** Leaves Android's launch screen up until the app has drawn the same picture under it. */
-    private fun takeOver(launch: Launch) = splashScreen.setOnExitAnimationListener { screen ->
+    private fun takeOver(launch: Launch) { if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { screen ->
         screen.iconView?.let { val at = IntArray(2); it.getLocationInWindow(at); launch.center = Offset(at[0] + it.width / 2f, at[1] + it.height / 2f); launch.size = it.width.toFloat() }
         val ran = screen.iconAnimationStart?.let { Duration.between(it, Instant.now()).toMillis().coerceIn(0, 2000) } ?: 2000
         launch.from = System.nanoTime() - ran * 1_000_000
         screen.postOnAnimation { screen.postOnAnimation { screen.remove() } }
-    }
+    } }
     override fun onStart() { super.onStart(); model.phone = phoneUnits(this); model.resume(); Notice.front = true; Notice.clear(this); updates.reload() }
     /** Android hands over a tapped notification before or after the start, but always before this. */
     override fun onResume() { super.onResume(); if (fetching) { fetching = false; updates.fetch() } }

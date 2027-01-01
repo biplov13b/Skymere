@@ -13,9 +13,14 @@
     <string name="wallpaper_author">Biplov</string>
     <color name="night">#08142A</color>
     <color name="night_grey">#131313</color>
-    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+    <!-- The corner of the widget. values-v31 takes the phone's own. -->
+    <dimen name="widget_radius">16dp</dimen>
+    <!-- Android 11 throws on "always" below API 30, so the cutout mode lives in AppTheme here and in values-v30. -->
+    <style name="AppTheme" parent="AppThemeBase">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <style name="AppThemeBase" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:windowSplashScreenBackground">@color/night</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
         <item name="android:windowSplashScreenBehavior">icon_preferred</item>

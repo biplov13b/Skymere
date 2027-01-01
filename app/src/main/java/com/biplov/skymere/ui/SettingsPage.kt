@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -174,7 +175,8 @@ internal fun Asked(name: String, says: String, on: Boolean, channel: String, mod
         if (!allowed && !before && !explains()) context.open(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)) } // Android did not ask any more, so its own page has the switch
     Flip(name, says, on && allowed, inks, side) { now -> onFlip(now); if (now && !allowed) {
         if (Notice.allowed(context)) context.open(Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channel)) // only this kind was turned off there
-        else { before = explains(); ask.launch(POST_NOTIFICATIONS) } } }
+        else if (Build.VERSION.SDK_INT >= 33) { before = explains(); ask.launch(POST_NOTIFICATIONS) } // Android 12 and older allow them with no question
+        else context.open(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)) } }
 }
 
 /** The new version: what is in it, and the one step that comes next. As a card over the scene it has [onLater] instead of the way to say no for good. */

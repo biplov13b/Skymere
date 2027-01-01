@@ -7,9 +7,15 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Looper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -27,17 +33,35 @@ class Here(private val context: Context) {
     private suspend fun locate(): Location? {
         if (context.checkSelfPermission(ACCESS_COARSE_LOCATION) != PERMISSION_GRANTED) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
-        val way = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).firstOrNull { manager.hasProvider(it) && manager.isProviderEnabled(it) } ?: return null
-        return suspendCancellableCoroutine { done ->
+        val ways = if (Build.VERSION.SDK_INT >= 31) listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER) else listOf(LocationManager.NETWORK_PROVIDER)
+        val way = ways.firstOrNull { it in manager.allProviders && manager.isProviderEnabled(it) } ?: return null
+        if (Build.VERSION.SDK_INT >= 30) return suspendCancellableCoroutine { done ->
             val stop = CancellationSignal(); done.invokeOnCancellation { stop.cancel() }
             try { manager.getCurrentLocation(way, stop, context.mainExecutor) { if (done.isActive) done.resume(it) } } catch (e: RuntimeException) { if (done.isActive) done.resume(null) }
         }
+        // Android 10 and older have no getCurrentLocation: one update from the same provider does the same job.
+        return suspendCancellableCoroutine { done ->
+            val look = object : LocationListener {
+                override fun onLocationChanged(l: Location) { manager.removeUpdates(this); if (done.isActive) done.resume(l) }
+                @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                override fun onProviderEnabled(p: String) {}
+                override fun onProviderDisabled(p: String) {}
+            }
+            done.invokeOnCancellation { manager.removeUpdates(look) }
+            try { @Suppress("DEPRECATION") manager.requestSingleUpdate(way, look, Looper.getMainLooper()) } catch (e: RuntimeException) { if (done.isActive) done.resume(null) }
+        }
     }
 
-    private suspend fun address(l: Location): Address? = if (!Geocoder.isPresent()) null else suspendCancellableCoroutine { done ->
-        Geocoder(context, Locale.ENGLISH).getFromLocation(Math.round(l.latitude * 100) / 100.0, Math.round(l.longitude * 100) / 100.0, 1, object : Geocoder.GeocodeListener {
-            override fun onGeocode(found: MutableList<Address>) { if (done.isActive) done.resume(found.firstOrNull()) }
-            override fun onError(message: String?) { if (done.isActive) done.resume(null) }
-        })
+    private suspend fun address(l: Location): Address? {
+        if (!Geocoder.isPresent()) return null
+        val lat = Math.round(l.latitude * 100) / 100.0; val lon = Math.round(l.longitude * 100) / 100.0
+        if (Build.VERSION.SDK_INT >= 33) return suspendCancellableCoroutine { done ->
+            Geocoder(context, Locale.ENGLISH).getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(found: MutableList<Address>) { if (done.isActive) done.resume(found.firstOrNull()) }
+                override fun onError(message: String?) { if (done.isActive) done.resume(null) }
+            })
+        }
+        // Android 12 and older only have the blocking call, so it runs off the main thread.
+        return withContext(Dispatchers.IO) { try { @Suppress("DEPRECATION") Geocoder(context, Locale.ENGLISH).getFromLocation(lat, lon, 1)?.firstOrNull() } catch (e: Exception) { null } }
     }
 }

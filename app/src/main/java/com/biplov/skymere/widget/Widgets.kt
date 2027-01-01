@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.Build
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
@@ -75,7 +76,9 @@ class WidgetJob : JobService() {
     }
     /** Android stops the work when the connection is lost. What somebody asked for is done as soon as there is one again. */
     override fun onStopJob(p: JobParameters): Boolean {
-        running.remove(p.jobId)?.cancel(); val id = p.extras.getInt(ID); if (id == 0 || p.stopReason == JobParameters.STOP_REASON_CANCELLED_BY_APP) return false // tapped again
+        running.remove(p.jobId)?.cancel(); val id = p.extras.getInt(ID)
+        val byApp = Build.VERSION.SDK_INT >= 31 && p.stopReason == JobParameters.STOP_REASON_CANCELLED_BY_APP // Android 11 and older do not say why
+        if (id == 0 || byApp) return false // tapped again
         Widgets.scope.launch { Widgets.giveUp(applicationContext, id, Trouble.UNREACHABLE) }; return true
     }
     internal companion object { const val ID = "widget" }
@@ -145,7 +148,7 @@ internal object Widgets {
     suspend fun refresh(c: Context, id: Int) {
         val lost = if (online(c)) null else Trouble.UNREACHABLE; asking -= id; if (lost == null) waiting += id; draw(c, listOf(id), quick = true, trouble = lost) // the sign at once
         val job = job(c, AT_ONCE + id).setExtras(PersistableBundle().apply { putInt(WidgetJob.ID, id) })
-        if (jobs(c).schedule(job.setExpedited(true).build()) != JobScheduler.RESULT_SUCCESS) jobs(c).schedule(job.setExpedited(false).build())
+        if (Build.VERSION.SDK_INT >= 31) { if (jobs(c).schedule(job.setExpedited(true).build()) != JobScheduler.RESULT_SUCCESS) jobs(c).schedule(job.setExpedited(false).build()) } else jobs(c).schedule(job.build())
         draw(c, listOf(id), trouble = lost) // and the scene goes on moving
         if (lost == null) scope.launch { delay(PATIENCE_MS); if (id !in asking) giveUp(c, id, Trouble.BUSY) } // Android may let the work wait, for example to save data
     }
@@ -216,7 +219,8 @@ internal object Widgets {
 
     /** The sizes the launcher shows a widget in, one for each way of holding the phone. */
     private fun sizes(o: Bundle, small: Boolean): List<SizeF> {
-        o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width >= 40 && it.height >= 40 }?.takeIf { it.isNotEmpty() }?.let { return merged(it) }
+        val listed = if (Build.VERSION.SDK_INT >= 33) o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java) else @Suppress("DEPRECATION") o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+        listed?.filter { it.width >= 40 && it.height >= 40 }?.takeIf { it.isNotEmpty() }?.let { return merged(it) }
         fun size(w: String, h: String) = SizeF(o.getInt(w).toFloat(), o.getInt(h).toFloat())
         return listOf(size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT), size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))
             .filter { it.width >= 40 && it.height >= 40 }.let(::merged).ifEmpty { listOf(if (small) SizeF(276f, 102f) else SizeF(203f, 338f)) }
@@ -246,7 +250,10 @@ internal object Widgets {
         val fine = (moving.maxOf { it.layout.cell } downTo 2).firstOrNull { fit(it) >= ENOUGH } ?: if (fit(2) >= FEWEST) 2 else 1
         val frames = if (calm || quick) 1 else fit(fine).let { if (it < FEWEST) 1 else it }
         val all = plans.associate { it.size to ((if (it in moving) picture.views(it, frames, steps, from ?: 0.0, if (quick) 0.0 else clock, fine) else picture.views(it, 1)) ?: return null) }
-        return (if (all.size == 1) all.values.first() else RemoteViews(all)) to steps
+        if (all.size == 1) return all.values.first() to steps
+        if (Build.VERSION.SDK_INT >= 31) return RemoteViews(all) to steps
+        // Android 11 and older take one layout at a time: the one for the way the phone is held now.
+        return (all.entries.firstOrNull { it.key in held }?.value ?: all.values.first()) to steps
     }
 
     /** The launcher starts to show a widget a little after it was sent. */

@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.SizeF
@@ -90,7 +91,7 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
             v.bottom(p, inks); v.removeAllViews(R.id.way)
             if (steps > 0) v.addView(R.id.way, RemoteViews(c.packageName, R.layout.widget_way).apply { for (print in way.reversed()) addView(R.id.steps, step(p, print)) })
             // The ground goes on behind the pictures, for a widget that is higher than it was said to be.
-            val panel = picture(p, prints[0], p.split, p.height); v.setImageViewBitmap(R.id.panel, panel); v.setColorStateList(android.R.id.background, "setBackgroundTintList", ColorStateList.valueOf(panel.getPixel(0, panel.height - 1)))
+            val panel = picture(p, prints[0], p.split, p.height); v.setImageViewBitmap(R.id.panel, panel); if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(android.R.id.background, "setBackgroundTintList", ColorStateList.valueOf(panel.getPixel(0, panel.height - 1))) // Android 11 and older leave the ground dark
             for ((view, on) in listOf(R.id.between to p.row, R.id.after to !p.row, R.id.half to p.beside)) v.setViewVisibility(view, if (on) View.VISIBLE else View.GONE)
             for (view in intArrayOf(R.id.back, R.id.next)) v.setViewVisibility(view, if (face.scene.known) View.VISIBLE else View.INVISIBLE)
             for ((view, by) in listOf(R.id.back to -1, R.id.next to 1)) {
@@ -98,7 +99,7 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
             }
         }
         button(v, R.id.refresh_face, inks, 1f); v.setOnClickPendingIntent(R.id.refresh, tap(SkyWidget.REFRESH, face))
-        v.setColorStateList(R.id.busy, "setIndeterminateTintList", ColorStateList.valueOf(inks.light)); v.setViewVisibility(R.id.busy, if (face.busy) View.VISIBLE else View.GONE); v.setInt(R.id.refresh_face, "setImageAlpha", if (face.busy) 0 else 255)
+        if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(R.id.busy, "setIndeterminateTintList", ColorStateList.valueOf(inks.light)); v.setViewVisibility(R.id.busy, if (face.busy) View.VISIBLE else View.GONE); v.setInt(R.id.refresh_face, "setImageAlpha", if (face.busy) 0 else 255)
         v.setViewVisibility(R.id.refresh, if (face.place.id == Place.NOWHERE.id) View.GONE else View.VISIBLE)
         v.setContentDescription(android.R.id.background, listOfNotNull(face.place.name, face.scene.day.hours[face.hour].temp.takeIf { face.scene.known }?.let { "$it ${face.units.degrees}" }, face.says, face.note, face.lines.firstOrNull().takeIf { !face.small }).joinToString(", "))
         val open = if (face.place.id == Place.NOWHERE.id) WidgetSetup::class.java else MainActivity::class.java
@@ -107,7 +108,10 @@ internal class WidgetPicture(private val c: Context, private val painter: Painte
     }
 
     private fun button(v: RemoteViews, id: Int, inks: LabelInks, alpha: Float) {
-        v.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(ColorUtils.blendARGB(inks.dark, inks.light, .16f))); v.setColorStateList(id, "setImageTintList", ColorStateList.valueOf(inks.light)); v.setFloat(id, "setAlpha", alpha)
+        if (Build.VERSION.SDK_INT >= 31) { v.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(ColorUtils.blendARGB(inks.dark, inks.light, .16f))); v.setColorStateList(id, "setImageTintList", ColorStateList.valueOf(inks.light)) }
+        // Android 11 and older cannot tint a view from a widget: the ring is left out and the sign is coloured by itself.
+        else { v.setInt(id, "setBackgroundResource", android.R.color.transparent); v.setInt(id, "setColorFilter", inks.light) }
+        v.setFloat(id, "setAlpha", alpha)
     }
     private fun tap(action: String, face: Face): PendingIntent = PendingIntent.getBroadcast(c, face.id, Intent(c, if (face.small) SmallWidget::class.java else LargeWidget::class.java).setAction(action).putExtra(EXTRA_APPWIDGET_ID, face.id).putExtra(SkyWidget.HOUR, face.hour).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), FLAGS)
 

@@ -67,9 +67,9 @@ class SkyWallpaper : WallpaperService() {
         }
         private var size = 0 to 0; private var told: Insets? = null
         /** The shore depends on the phone's bars, as in the app. Some phones tell about them only here. */
-        override fun onApplyWindowInsets(i: WindowInsets) { super.onApplyWindowInsets(i); val new = Wallpapers.bars(i); if (new != told) { told = new; if (size.first > 0) { arrange(); drawer.wake() } } }
+        override fun onApplyWindowInsets(i: WindowInsets) { if (Build.VERSION.SDK_INT < 30) return; super.onApplyWindowInsets(i); val new = Wallpapers.bars(i); if (new != told) { told = new; if (size.first > 0) { arrange(); drawer.wake() } } }
         private fun arrange() {
-            val known = try { displayContext?.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.windowInsets?.let(Wallpapers::bars) } catch (e: RuntimeException) { null }
+            val known = try { if (Build.VERSION.SDK_INT >= 30) displayContext?.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.windowInsets?.let(Wallpapers::bars) else null } catch (e: RuntimeException) { null }
             drawer.sceneLayout = SceneLayout.wallpaper(size.first, size.second, resources.displayMetrics.density, known?.takeIf { it.bottom > 0 } ?: told ?: Insets(), look.degrees)
         }
         override fun onSurfaceRedrawNeeded(h: SurfaceHolder) { super.onSurfaceRedrawNeeded(h); drawer.redraw(700) }
@@ -119,7 +119,7 @@ internal object Wallpapers {
         return Look(if (p != null && degrees) scene else bare(scene), grey, degrees, p?.id, scene.day.let { listOf(p, f == null, it.hours, it.sunrise, it.sunset, it.light, grey, degrees, hot) }, f)
     }
     /** The room that the status bar, the navigation bar and a cutout take, whether they are shown or not. */
-    fun bars(i: WindowInsets): Insets = i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { Insets(it.left, it.top, it.right, it.bottom) }
+    fun bars(i: WindowInsets): Insets = if (Build.VERSION.SDK_INT >= 30) i.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { Insets(it.left, it.top, it.right, it.bottom) } else @Suppress("DEPRECATION") Insets(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
     /** The scene without its bars and temperature. */
     fun bare(p: ScenePlace) = ScenePlace(p.name, p.seed, p.day, p.train, known = false, look = p.look)
 

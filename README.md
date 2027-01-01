@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white" alt="Android 13 or later" />
+  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10 or later" />
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
 </p>
 
@@ -76,7 +76,7 @@ The app is in English.
 
 1. Open [**GitHub Releases**](https://github.com/biplov13b/Skymere/releases) and download the newest `Skymere-<version>.apk`.
 2. If you like, check it against the `.sha256` file next to it.
-3. Open the APK on **Android 13 or newer** and approve the installation.
+3. Open the APK on **Android 10 or newer** and approve the installation.
 
 A new version installs over the old one and keeps your cities.
 
