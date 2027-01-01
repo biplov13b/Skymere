@@ -14,11 +14,13 @@ import java.io.File
 
 /** Hands a checked update to Android, which asks the user before it installs anything. */
 object Install {
+    /** What to ask Android for to learn who signed a file. Android 10 only looks into the file when the old kind of signature is asked for as well. */
+    @Suppress("DEPRECATION") internal val signer get() = PackageManager.GET_SIGNING_CERTIFICATES or if (Build.VERSION.SDK_INT < 30) PackageManager.GET_SIGNATURES else 0
     /** Whether [file] is a newer build of this very app, signed with the same key. */
     fun fits(context: Context, file: File): Boolean {
         val pm = context.packageManager
         val own = if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(context.packageName, PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())) else @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val new = (if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(file.path, PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())) else @Suppress("DEPRECATION") pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)) ?: return false
+        val new = (if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(file.path, PackageInfoFlags.of(signer.toLong())) else @Suppress("DEPRECATION") pm.getPackageArchiveInfo(file.path, signer)) ?: return false
         fun keys(i: PackageInfo) = i.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }?.toSet() ?: emptySet()
         return new.packageName == own.packageName && new.longVersionCode > own.longVersionCode && keys(new).any { it in keys(own) }
     }
