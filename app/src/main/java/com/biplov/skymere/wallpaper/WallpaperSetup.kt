@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -166,7 +168,7 @@ private const val SAME = "Same as the app"
 private fun Choice(on: Boolean, inks: Inks4, onPick: () -> Unit, words: @Composable ColumnScope.() -> Unit) = Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onPick).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f), content = words); if (on) Line(Sign.TICK, inks.light, Modifier.padding(start = 12.dp)) }
 
-private fun screen(c: Context) = c.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+private fun screen(c: Context): Rect = if (Build.VERSION.SDK_INT >= 30) c.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds else Rect(0, 0, c.resources.displayMetrics.widthPixels, c.resources.displayMetrics.heightPixels)
 @Composable
 private fun bars(): Insets { val i = WindowInsets.systemBars.union(WindowInsets.displayCutout); val d = LocalDensity.current; val way = LocalLayoutDirection.current; return Insets(i.getLeft(d, way), i.getTop(d), i.getRight(d, way), i.getBottom(d)) }
 

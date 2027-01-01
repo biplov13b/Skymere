@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PackageInfoFlags
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
@@ -15,8 +16,9 @@ import java.io.File
 object Install {
     /** Whether [file] is a newer build of this very app, signed with the same key. */
     fun fits(context: Context, file: File): Boolean {
-        val pm = context.packageManager; val flags = PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-        val own = pm.getPackageInfo(context.packageName, flags); val new = pm.getPackageArchiveInfo(file.path, flags) ?: return false
+        val pm = context.packageManager
+        val own = if (Build.VERSION.SDK_INT >= 33) pm.getPackageInfo(context.packageName, PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())) else @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val new = (if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(file.path, PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())) else @Suppress("DEPRECATION") pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)) ?: return false
         fun keys(i: PackageInfo) = i.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }?.toSet() ?: emptySet()
         return new.packageName == own.packageName && new.longVersionCode > own.longVersionCode && keys(new).any { it in keys(own) }
     }

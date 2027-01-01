@@ -1,6 +1,7 @@
 package com.biplov.skymere.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,7 +63,7 @@ internal fun BoxScope.Announce(updates: Updates, free: Boolean, inks: () -> Inks
 internal fun Offer(model: WeatherModel, updates: Updates, free: Boolean) {
     val context = LocalContext.current; val owner = LocalLifecycleOwner.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Notice.plan(context, model.settings); WeatherNotice.plan(context, model.settings) }
-    if (free && !updates.calls) LaunchedEffect(owner, updates) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(2500); if (!Notice.allowed(context) && updates.mayAsk()) ask.launch(POST_NOTIFICATIONS) } }
+    if (Build.VERSION.SDK_INT >= 33 && free && !updates.calls) LaunchedEffect(owner, updates) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(2500); if (!Notice.allowed(context) && updates.mayAsk()) ask.launch(POST_NOTIFICATIONS) } }
 }
 
 /** Says that the app is looking for a new version by itself. Touches go through it. */
