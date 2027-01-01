@@ -102,7 +102,8 @@ class WidgetTest {
         store.save(Settings(fahrenheit = true, clock24 = true)); shot("fahrenheit", mumbai, s); RuntimeEnvironment.setFontScale(2f); shot("large-text", mumbai, s, hour = 1); shot("4x1-large-text", mumbai, SizeF(276f, 102f), true)
     }
     /** The page that asks for the city, with saved cities and for someone who has none. */
-    @get:Rule val ui = createEmptyComposeRule()
+    @get:Rule(order = 0) val first = object : org.junit.rules.ExternalResource() { override fun before() = finishLeftovers() }
+    @get:Rule(order = 1) val ui = createEmptyComposeRule()
     @Test fun asksForACity() {
         for ((n, count) in listOf("" to 4, "-new" to 0)) for ((k, w) in listOf("" to PHONE, "-side" to SIDE)) {
             RuntimeEnvironment.setQualifiers(w); val s = Robolectric.buildActivity(ComponentActivity::class.java).setup(); var chosen: Place? = null; val model = model(count)

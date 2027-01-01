@@ -16,8 +16,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.biplov.skymere.ui.App
 import org.junit.Assert.*
 import org.junit.After
-import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -56,9 +56,10 @@ internal fun saveTrue(name: String, a: ComponentActivity) {
 
 /** Uses the app as a finger would and saves pictures on the way. The scene needs a graphics chip, so a flat colour stands in: FrameDump covers it. */
 abstract class ScreenTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    /** Comes before [ui], which waits for everything to be at rest before a test even begins. */
+    @get:Rule(order = 0) val first = object : ExternalResource() { override fun before() = finishLeftovers() }
+    @get:Rule(order = 1) val ui = createEmptyComposeRule()
     protected var shown: ActivityController<*>? = null
-    @Before fun begin() = finishLeftovers()
     /** A screen left open would keep the next test waiting. */
     @After fun close() { shown?.pause()?.stop()?.destroy(); RuntimeEnvironment.setFontScale(1f) }
     protected fun app(m: WeatherModel, window: String = PHONE, open: Boolean = true, updates: com.biplov.skymere.update.Updates? = null, painter: com.biplov.skymere.gl.Painter? = null): ComponentActivity {

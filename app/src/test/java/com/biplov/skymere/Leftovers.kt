@@ -7,7 +7,7 @@ import kotlin.coroutines.ContinuationInterceptor
 /**
  * Compose has one queue for the main thread, and it lives as long as the process. Robolectric empties the main thread between tests, so when a test ends
  * with something still in that queue its wake-up call is lost: the queue counts on it and never asks again, and later tests wait for ever.
- * This does what the lost call would have done. To be called when a test begins.
+ * This does what the lost call would have done. To be called before anything else when a test begins.
  */
 internal fun finishLeftovers() {
     val queue = AndroidUiDispatcher.Main[ContinuationInterceptor]!!; val type = AndroidUiDispatcher::class.java
