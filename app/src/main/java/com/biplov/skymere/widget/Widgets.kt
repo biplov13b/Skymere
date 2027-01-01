@@ -251,9 +251,8 @@ internal object Widgets {
         val frames = if (calm || quick) 1 else fit(fine).let { if (it < FEWEST) 1 else it }
         val all = plans.associate { it.size to ((if (it in moving) picture.views(it, frames, steps, from ?: 0.0, if (quick) 0.0 else clock, fine) else picture.views(it, 1)) ?: return null) }
         if (all.size == 1) return all.values.first() to steps
-        if (Build.VERSION.SDK_INT >= 31) return RemoteViews(all) to steps
-        // Android 11 and older take one layout at a time: the one for the way the phone is held now.
-        return (all.entries.firstOrNull { it.key in held }?.value ?: all.values.first()) to steps
+        // Android 11 and older take two layouts, one for each way of holding the phone, and change between them by themselves.
+        return (if (Build.VERSION.SDK_INT >= 31) RemoteViews(all) else RemoteViews(all.values.last(), all.values.first())) to steps
     }
 
     /** The launcher starts to show a widget a little after it was sent. */
