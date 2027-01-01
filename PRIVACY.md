@@ -6,7 +6,7 @@ Skymere has no ads, no sign-ups, no analytics and no trackers. It has no server 
 
 | Who | What they receive | When |
 | :--- | :--- | :--- |
-| [Open-Meteo](https://open-meteo.com/), forecast | The position of a city in your list | When you open a city or the city menu, and while the app is in front, if the saved forecast is older than 30 minutes. For a city in a widget or the live wallpaper, and for the city open in the app if you allow its notifications, also about once an hour in the background, and when you tap the refresh button of a widget |
+| [Open-Meteo](https://open-meteo.com/), forecast | The position of a city in your list | When you open a city or the city menu, and while the app is in front, if the saved forecast is older than 30 minutes. However recent it is, also when you pull the main page down, and when you open the app again after five minutes or more. For a city in a widget or the live wallpaper, and for the city open in the app if you allow its notifications, also about once an hour in the background, and when you tap the refresh button of a widget |
 | Open-Meteo, air quality | The position of the city on screen | The same, if the saved values are older than 3 hours |
 | Open-Meteo, land and past weather | The position of the city and of 16 points up to 30 km around it | Once for a new city, to choose its landscape, and again later if that did not work |
 | Open-Meteo, place search | The text you type, from the second letter | While you type in the search field. "City I'm in" also looks up the name of the city it found |
