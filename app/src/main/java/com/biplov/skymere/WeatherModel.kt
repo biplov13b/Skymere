@@ -107,18 +107,21 @@ class WeatherModel(private val store: Store, private val service: Service, priva
     fun move(p: Place, by: Int) { val from = places.indexOfFirst { it.id == p.id }; val to = from + by; if (from < 0 || to !in places.indices) return; places.add(to, places.removeAt(from)); remember() }
     private fun remember(more: () -> Unit = {}) { if (keep) viewModelScope.launch(io) { synchronized(store) { store.save(places.toList(), current?.id); more() }; saved.invoke() } }
 
-    /** The app came to the front. */
+    /** The app came to the front. After a while away it asks for new weather, however fresh the last is. Until that comes it shows the newest there is, which a widget may have fetched. */
     fun resume() {
-        now = clock(); if (left > 0 && now - left > Pacing.FRESH) visit++
+        now = clock(); val gone = left > 0 && now - left in 0 until AWAY; if (left > 0 && now - left > Pacing.FRESH) visit++
         for ((id, t) in troubles) if (t == Trouble.UNREACHABLE) { pacing[id]?.worked(); airPacing[id]?.worked() } // the phone may be back online
-        current?.let(::refresh); if (current == null && !looked && !greeting) find()
+        if (left > 0) viewModelScope.launch { for (p in places.toList()) { val f = withContext(io) { store.forecast(p.id, forecasts[p.id]?.fetchedAt ?: 0) }; if (f != null && f.fetchedAt > (forecasts[p.id]?.fetchedAt ?: 0)) forecasts[p.id] = f } }
+        current?.let { refresh(it, asked = !gone) }; if (current == null && !looked && !greeting) find()
     }
     fun pause() { left = clock() }
     /** Called now and then while the app is in front. */
     fun tick() { now = clock(); current?.let(::refresh) }
     fun refreshAll() = places.forEach { refresh(it) }
 
-    /** Asks for new weather when it is time, or at once when the user asks. */
+    private companion object { /** Away for so long means that the app has been opened again. */ const val AWAY = 5 * 60_000L }
+
+    /** Asks for new weather when it is time, or at once when it is [asked] for. */
     fun refresh(p: Place, asked: Boolean = false) {
         if (p.id == NOWHERE.id) return find()
         if (p.id == current?.id) refreshAir(p)

@@ -79,6 +79,15 @@ class ModelTest {
         assertEquals(0, model().places.size); m.undoRemove(); settle(); assertEquals(b, m.current); assertEquals(listOf(b), model().places.toList())
     }
 
+    /** Opened again after a while it asks at once, and shows meanwhile what a widget has fetched. */
+    @Test fun openingItAsksForNewWeather() {
+        val m = model(); m.open(a); settle(); assertEquals(1, calls); m.pause(); time += 4 * 60_000; m.resume(); settle(); assertEquals("only a glance elsewhere", 1, calls)
+        m.pause(); time += 5 * 60_000; m.resume(); assertTrue(m.loading(a)); settle(); assertEquals(2, calls); m.pause(); time += 60_000; Store(dir).save(a.id, text, time); m.resume(); settle(); assertEquals(2, calls); assertEquals("from a widget", time, m.forecast(a)!!.fetchedAt)
+        m.pause(); Store(dir).save(a.id, text, time - 1000); m.resume(); settle(); assertEquals("never back to an older one", time, m.forecast(a)!!.fetchedAt)
+        val again = model(); assertEquals(2, calls); again.resume(); settle(); assertEquals("started anew", 3, calls); fail = Trouble.UNREACHABLE; again.pause(); time += 6 * 60_000; again.resume(); settle(); assertNotNull("the last known weather stays", again.forecast(a))
+        fail = Trouble.BUSY; for (i in 1..3) { again.pause(); time += 6 * 60_000; again.resume(); settle() }; fail = null; again.pause(); time += 6 * 60_000; again.resume(); settle(); assertNull("a failure before does not keep it waiting", again.trouble(a)); assertEquals(time, again.forecast(a)!!.fetchedAt)
+    }
+
     @Test fun returnsToThePresentHourAfterALongBreak() {
         val m = model(); m.open(a); settle(); val v = m.visit; m.pause(); time += 5 * 60_000; m.resume(); assertEquals(v, m.visit); m.pause(); time += 31 * 60_000; m.resume(); assertEquals(v + 1, m.visit)
     }

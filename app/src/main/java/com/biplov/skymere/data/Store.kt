@@ -41,6 +41,8 @@ class Store(private val dir: File) {
     fun save(s: Settings) = write(choices, s.toJson())
 
     fun forecast(id: Long): Forecast? = read(file(id), ::Forecast)
+    /** The forecast if it was fetched after [than], as by a widget. */
+    fun forecast(id: Long, than: Long): Forecast? = read(file(id)) { text, at -> if (at > than) Forecast(text, at) else null }
     fun air(id: Long): Air? = read(airFile(id), ::Air)
     private fun <A> read(from: File, make: (String, Long) -> A): A? = try {
         val text = from.readText(); val cut = text.indexOf('\n'); make(text.substring(cut + 1), text.substring(0, cut).toLong())
@@ -83,7 +85,7 @@ data class Told(val city: Long = 0, val at: Long = 0, val until: Long = 0, val a
 /** What the live wallpaper shows. Without a [place] it has the city that is open in the app. Black and white is its own, whatever the app shows. With [degrees] it has the temperature too, but never on the lock screen. */
 data class Wall(val place: Place?, val grey: Boolean, val degrees: Boolean = false)
 
-/** When a place may be asked about again: half an hour after an answer, and after a failure in 1, 2, 4 and up to 30 minutes. */
+/** When a place is asked about again by itself: half an hour after an answer, and after a failure in 1, 2, 4 and up to 30 minutes. */
 class Pacing {
     private var failures = 0
     private var notBefore = 0L
