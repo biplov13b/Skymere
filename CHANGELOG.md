@@ -13,7 +13,7 @@ Changes that people using the app will notice are listed here.
 - Opened after five minutes or more, the app always checks for new weather, however recent the last is.
 - The hour and the day you choose stay as long as the week is open. Two seconds after you close it, the scene goes back to now.
 - Widgets are only drawn again when something on them has changed, which saves battery.
-- "What's new" shows only what came after the version you had, and lets you choose a scene and switch the temperature on right there.
+- "What's new" shows only what came after the version you had.
 
 ## v1.1.0
 

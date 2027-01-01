@@ -124,9 +124,6 @@ internal object Wallpapers {
     fun bare(p: ScenePlace) = ScenePlace(p.name, p.seed, p.day, p.train, known = false, look = p.look)
 
     fun choose(c: Context, w: Wall) { store(c).save(w); if (inUse(c)) Widgets.freshWallpaper(c); changed() }
-    fun degrees(c: Context) = store(c).wallpaper()?.degrees == true
-    /** Shows the temperature on the home screen or not, and leaves everything else as it was chosen. */
-    fun degrees(c: Context, on: Boolean) = store(c).let { choose(c, (it.wallpaper() ?: Wall(null, it.settings().grey)).copy(degrees = on)) }
     /** The weather or the choice has changed. */
     fun changed() { for (s in shown) s.reload() }
     /** The wallpaper has been set. From now on it keeps its colours, whatever happens in the app. */

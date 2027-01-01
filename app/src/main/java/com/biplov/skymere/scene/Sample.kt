@@ -46,7 +46,7 @@ object Sample {
     val greeting = ScenePlace("Skymere", places[0].seed, day(fair, 0, 0, 6.6, 18.2), known = false)
     /** The view of the wallpaper on the welcome page. Nothing is written over it. */
     val harbour = ScenePlace("Harbour", 218, day(fair, 19, 26, 6.9, 17.7), known = false)
-    /** An evening for the two small phones of the What's new page, one of which shows the temperature. */
+    /** An evening for the small phone of the What's new page that shows the temperature. */
     fun evening(fahrenheit: Boolean) = ScenePlace("Evening", 203, if (fahrenheit) day(fair, 61, 81, 6.63, 18.0) else places[3].day)
     /** Rain that is over once the weather is asked for again, for the What's new page. */
     fun rain(fahrenheit: Boolean) = ScenePlace("Sydney", 212, if (fahrenheit) day(rainy, 63, 70, 5.75, 20.15) else day(rainy, 17, 21, 5.75, 20.15))
@@ -55,8 +55,7 @@ object Sample {
         ScenePlace("Town", seed, places[3].day, known = false, look = Look(seed, ground, trees, green, false, coast, size, false, false, false, if (green && size > 0) 1 else 0, main, null, front, homes, spit = spit))
     /** Landmarks of ordinary towns for the What's new page, each with its hour. */
     val landmarks = listOf(town(189860, Piece.FERRIS_WHEEL, Ground.LOW_HILLS, Front.JETTY, Homes.BRICK, coast = true, spit = 1) to 18.1, town(731482, Piece.VIADUCT, Ground.HIGH_HILLS, Front.FENCE, Homes.PLAIN, Trees.JUNGLE, green = true, spit = -1) to 13.0,
-        town(905295, Piece.STONE_BRIDGE, Ground.HIGH_HILLS, Front.REEDS, Homes.TIMBERED) to 21.0, town(657616, Piece.STATION, Ground.FLAT, Front.JETTY, Homes.PLAIN) to 18.1,
-        town(514999, Piece.BANYAN, Ground.FLAT, Front.JETTY, Homes.PLAIN, green = true, size = 0, spit = -1) to 13.0, town(756333, Piece.MARKET_HALL, Ground.FLAT, Front.FENCE, Homes.SHUTTERS, spit = 1) to 13.0)
+        town(905295, Piece.STONE_BRIDGE, Ground.HIGH_HILLS, Front.REEDS, Homes.TIMBERED) to 21.0, town(657616, Piece.STATION, Ground.FLAT, Front.JETTY, Homes.PLAIN) to 18.1)
     /** Seven days in Paris, and the chance of rain or snow on each. */
     val week = listOf(day(listOf(24 of CLOUDY), 2, 8, 8.72, 16.97) to 0, day(rainy, 1, 7, 8.72, 16.97) to 90, day(snowy, -1, 5, 8.72, 16.97) to 90, day(sunny, 3, 9, 8.72, 16.97) to 0,
         day(fair, 2, 8, 8.72, 16.97) to 0, day(sunny, 4, 10, 8.72, 16.97) to 0, day(listOf(24 of WIND), 3, 9, 8.72, 16.97) to 0)

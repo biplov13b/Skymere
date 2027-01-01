@@ -60,11 +60,12 @@ internal fun rememberPainter(): Painter? {
     return painter
 }
 
+private val Inks4.card get() = lerp(dark, mid, .5f)
 /** A card that comes up over the bars while [k] runs from 0 to 1. */
 @Composable
 internal fun BoxScope.LowCard(inks: Inks4, k: () -> Float, pad: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp).graphicsLayer { translationY = (1 - k()) * size.height * 1.15f; alpha = (k() * 3).coerceIn(0f, 1f) }
-        .widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(lerp(inks.dark, inks.mid, .5f)).verticalScroll(rememberScrollState()).padding(pad), content = content)
+        .widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(inks.card).verticalScroll(rememberScrollState()).padding(pad), content = content)
 
 /** One small picture for each of a city's [scenes], of which number [at] is chosen. On a [low] screen they take less room. */
 @Composable
@@ -87,12 +88,15 @@ internal fun Tiles(scenes: List<ScenePlace>, at: Int, hour: Double, grey: Boolea
 @Composable
 internal fun BoxScope.ChangeScene(scenes: List<ScenePlace>, at: Int, hour: Double, grey: Boolean, inks: Inks4, low: Boolean, k: () -> Float, onPick: (Int) -> Unit, onDone: () -> Unit) {
     val painter = rememberPainter()
-    LowCard(inks, k, if (low) 14.dp else 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Say("Change scene", 20.sp, inks.light, Modifier.weight(1f).semantics { heading() }, strong = true); Say("${at + 1} of ${scenes.size}", 14.sp, inks.quiet, Modifier.clearAndSetSemantics {}) // the pictures say it themselves
-            if (low) Fill("Done", inks, Modifier.padding(start = 16.dp), onDone)
-        }
-        Tiles(scenes, at, hour, grey, inks, painter, Modifier.padding(top = 12.dp, bottom = if (low) 0.dp else 16.dp), low, onPick)
-        if (!low) Fill("Done", inks, Modifier.fillMaxWidth(), onDone)
+    LowCard(inks, k, if (low) 14.dp else 18.dp) { Choice(scenes, at, hour, grey, inks, painter, low, onPick = onPick, onDone = onDone) }
+}
+/** What stands on that card. */
+@Composable
+internal fun ColumnScope.Choice(scenes: List<ScenePlace>, at: Int, hour: Double, grey: Boolean, inks: Inks4, painter: Painter?, low: Boolean = false, tiles: Modifier = Modifier, onPick: (Int) -> Unit, onDone: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Say("Change scene", 20.sp, inks.light, Modifier.weight(1f).semantics { heading() }, strong = true); Say("${at + 1} of ${scenes.size}", 14.sp, inks.quiet, Modifier.clearAndSetSemantics {}) // the pictures say it themselves
+        if (low) Fill("Done", inks, Modifier.padding(start = 16.dp), onDone)
     }
+    Tiles(scenes, at, hour, grey, inks, painter, Modifier.padding(top = 12.dp, bottom = if (low) 0.dp else 16.dp).then(tiles), low, onPick)
+    if (!low) Fill("Done", inks, Modifier.fillMaxWidth(), onDone)
 }
