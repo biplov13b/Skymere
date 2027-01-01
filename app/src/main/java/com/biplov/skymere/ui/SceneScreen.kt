@@ -100,10 +100,10 @@ internal val TO_GEAR = 6.5.dp
 internal val GEAR = 22.dp
 /** What stands behind the name: the arrow and the gear. */
 internal val HEAD = ARROW + TO_GEAR + GEAR
-/** From letting go to setting off for the present hour. A flick needs about one second of this to come to rest. */
+/** From letting go to setting off for the present hour of today. A flick needs about one second of this to come to rest. */
 private const val RETURN_MS = 3000L
-/** Another day left alone on the main scene gives way to today, so a glance at the phone never shows Saturday's weather for now. */
-private const val TODAY_MS = 10_000L
+/** The same after the week was closed, when nothing has to come to rest. */
+private const val CLOSED_MS = 2000L
 /** One day turning into another, the same time as the picture takes. */
 private const val TURN_NS = 340_000_000f
 /** From the foot of the bars to the arrow under their labels. */
@@ -160,13 +160,18 @@ fun SceneScreen(model: WeatherModel, place: Place, shown: ScenePlace, motion: Sc
     LaunchedEffect(scene) { snapshotFlow(veil).collect { motion.veil = it } }
     LaunchedEffect(scene) { snapshotFlow(hush).collect { motion.hush = it } }
 
-    // Looking around the day is a visit: a moment after the finger lifts, the scene goes back to the present hour, and it stays there as the hours pass.
+    // Looking around is a visit: a moment after the finger lifts, the scene goes back to the present hour of today, and it stays there as the hours pass.
+    // While any of the week is to be seen everything stays as it was chosen.
     var held by remember { mutableStateOf(false) }; var moves by remember { mutableIntStateOf(0) }
-    val present = hourNow(model); val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(RETURN_MS, containsText = true, containsControls = true) ?: RETURN_MS
-    LaunchedEffect(held, moves, present, shown.known) { if (!held && shown.known) { delay(patience); if (!motion.dragging) motion.glideTo(present) } }
-    val lift = week?.lift; val chosen = week?.chosen ?: 0
-    if (week != null && chosen > 0) { val rest = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(TODAY_MS, containsText = true, containsControls = true) ?: TODAY_MS
-        val back by rememberUpdatedState(week.choose); LaunchedEffect(held, moves, lift?.open, open, chosen) { if (!held && lift?.open == false && !open) { delay(rest); back(0); motion.glideTo(present) } } }
+    val present = hourNow(model); val lift = week?.lift; val chosen = week?.chosen ?: 0; val reading = lift != null && (lift.open || lift.there); val busy = held || reading || open && chosen > 0
+    val people = LocalAccessibilityManager.current; fun patience(ms: Long) = people?.calculateRecommendedTimeoutMillis(ms, containsText = true, containsControls = true) ?: ms
+    val today by rememberUpdatedState(week?.choose); /* the last touch before the week was closed */ val closed = remember { intArrayOf(-1) }
+    LaunchedEffect(busy, reading, moves, present, shown.known, chosen) {
+        if (reading) closed[0] = moves
+        if (busy || !shown.known) return@LaunchedEffect
+        delay(patience(if (closed[0] == moves) CLOSED_MS else RETURN_MS))
+        if (chosen > 0) today?.invoke(0); if (!motion.dragging) motion.glideTo(present)
+    }
 
     var current by remember { mutableStateOf<SceneLayout?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().then(current?.takeIf { shown.known }?.let { l -> Modifier.dragScene(motion, l, lift, { held = it; moves++ }) { if (model.settings.ticks) view.tick(firm = it) } } ?: Modifier)) {

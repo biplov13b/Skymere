@@ -55,10 +55,10 @@ class WeekDump : ScreenTest() {
         val m = model(3); val a = app(m, open = false); settle(); settle(); swipe(.6f, .3f); day("Saturday").performTouchInput { click() }; settle()
         ui.onNode(hasClickLabel("Choose a city")).performTouchInput { click() }; settle(); save("week-menu", a); row("Delhi").performTouchInput { click() }; settle(); assertEquals("Delhi", m.current?.name); weekIsOpen(true); ui.onNodeWithText("Today at", substring = true).assertExists()
     }
-    /** Another day must not pass for now: left alone on the main scene it gives way to today. */
+    /** Another day must not pass for now: on the main scene it soon gives way to today. */
     @Test fun anotherDayGivesWayToToday() {
         val a = app(model(1), open = false); settle(); settle(); swipe(.6f, .3f); day("Saturday").performTouchInput { click() }; settle(); ui.mainClock.advanceTimeBy(30_000); settle(); ui.onNodeWithText("Sat at noon").assertExists() // never while the week is open
-        back(a); ui.mainClock.advanceTimeBy(5_000); settle(); ui.onNodeWithText("Sat, ", substring = true).assertExists(); repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000)); ui.mainClock.advanceTimeBy(1000); ui.waitForIdle() }; ui.onAllNodesWithText("Sat, ", substring = true).assertCountEquals(0)
+        back(a); ui.mainClock.advanceTimeBy(800); ui.onNodeWithText("Sat, ", substring = true).assertExists(); repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000)); ui.mainClock.advanceTimeBy(1000); ui.waitForIdle() }; ui.onAllNodesWithText("Sat, ", substring = true).assertCountEquals(0)
     }
     @Test fun theWeekOnItsSideAndLarge() {
         for ((n, w) in listOf("side" to SIDE, "tablet" to "w1280dp-h800dp-land-xhdpi", "tall" to "w800dp-h1280dp-port-xhdpi")) { val a = app(model(1), w, open = false); settle(); settle(); save("main-$n-clear", a, true); swipe(.6f, .2f); weekIsOpen(true); save("week-$n-clear", a, true); close(); shown = null }
