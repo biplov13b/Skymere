@@ -62,7 +62,7 @@ Skymere shows the weather as a small pixel-art picture. It changes with the city
 - **Details for the chosen hour.** Rain, wind, feels like, humidity, UV, sunrise and sunset, air quality, visibility and moon.
 - **City menu.** Tap the city name to search, switch, sort or remove cities. "City I'm in" finds your city for you.
 - **Two widgets.** A large one with buttons for the hour before and after, which can be made larger, and a small one with the weather now. Each asks for its city when you place it.
-- **Live wallpaper.** The moving scene on your home screen, for the city you open in the app or one of its own, in color or in black and white. Set it up in the app's settings or in your phone's list of live wallpapers.
+- **Live wallpaper.** The moving scene on your home screen, for the city you open in the app or one of its own, in color or in black and white. It can show the temperature on the home screen, never on the lock screen. Set it up in the app's settings or in your phone's list of live wallpapers.
 - **Weather notification.** The weather now in one quiet line, and the next rain when you open it. It makes no sound and is not on the lock screen. Swipe it away and it comes back the next morning. To turn it off for good, hold it and use Android's own switch.
 - **Precipitation alerts.** One notification about an hour before rain, snow or a thunderstorm is likely, if you switch them on in the settings.
 - **Black and white.** One switch turns the whole app and its widgets to shades of grey.
