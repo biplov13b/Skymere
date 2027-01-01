@@ -56,7 +56,7 @@ class WallpaperTest : ScreenTest() {
         Wallpapers.look(c).let { assertEquals("until it is set it follows the app", mumbai.id, it.city); assertTrue(it.grey); assertFalse("no bars and no temperature", it.scene.known); assertEquals(12.0, it.hour(), 0.0) }
         Wallpapers.begin(c); until("remembered") { store.wallpaper() == Wall(null, true) }; store.save(Wall(mumbai, true)); store.save(listOf(delhi), delhi.id); store.save(Settings(grey = false)); store.forget(mumbai.id); store.tidy(setOf(delhi.id))
         Wallpapers.look(c).let { assertEquals(mumbai.id, it.city); assertTrue(it.grey) }; assertNotNull("its weather stays when the city leaves the list", store.forecast(mumbai.id))
-        Wallpapers.choose(c, Wall(delhi, false)); Wallpapers.look(c).let { assertEquals(delhi.id, it.city); assertFalse(it.grey) }; Wallpapers.begin(c); runBlocking { Widgets.rest() }; assertEquals("setting it again changes nothing", Wall(delhi, false), store.wallpaper())
+        Wallpapers.choose(c, Wall(delhi, false)); Wallpapers.look(c).let { assertEquals(delhi.id, it.city); assertFalse(it.grey) }; Wallpapers.begin(c); quiet(); assertEquals("setting it again changes nothing", Wall(delhi, false), store.wallpaper())
         store.tidy(setOf(delhi.id)); assertNull(store.forecast(mumbai.id)); File(c.filesDir, "weather/wallpaper.json").writeText("{\"place\":3}"); assertNull("an unreadable choice is none", store.wallpaper())
     }
     @Test fun itFollowsTheAppWhenAsked() = runBlocking {
