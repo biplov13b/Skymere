@@ -16,6 +16,8 @@
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
 </p>
 
+<p align="center"><sub>Support for Android 10, 11 and 12 is coming in the next update.</sub></p>
+
 <p align="center">
   <img src="docs/media/day.webp" width="270" alt="A finger drags along the hour bars in Mumbai. The sky goes from night through sunrise, noon and sunset back to night, and the temperature follows." />
   <img src="docs/media/week.webp" width="270" alt="A swipe up in Paris brings the next 7 days and the detail tiles. Tapping Saturday turns the scene to heavy snow." />
@@ -76,7 +78,7 @@ The app is in English.
 
 1. Open [**GitHub Releases**](https://github.com/biplov13b/Skymere/releases) and download the newest `Skymere-<version>.apk`.
 2. If you like, check it against the `.sha256` file next to it.
-3. Open the APK on **Android 13 or newer** and approve the installation.
+3. Open the APK on **Android 13 or newer** (Android 10, 11 and 12 are coming in the next update) and approve the installation.
 
 A new version installs over the old one and keeps your cities.
 
