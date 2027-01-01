@@ -103,6 +103,8 @@ internal object Widgets {
     private var answer = 0L
     /** Widgets that wait for new weather, and those of them for which it is being fetched. */
     val waiting: MutableSet<Int> = ConcurrentHashMap.newKeySet(); private val asking: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    /** What each widget shows with its scene in motion, as long as Android keeps the app in memory. */
+    private val drawn = ConcurrentHashMap<Int, List<Any?>>()
     /** Widgets whose size has just changed. */
     private val settling = ConcurrentHashMap<Int, Job>()
     private fun uptime() = System.nanoTime() / 1_000_000
@@ -119,12 +121,12 @@ internal object Widgets {
     }
     @Volatile private var askedAt = 0L; @Volatile private var askedFor = 0L
     private fun fresh(s: Store, p: Place) = s.forecast(p.id)?.let { clock() - it.fetchedAt in 0 until HOUR_MS } == true
-    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; waiting -= id; returns.remove(id)?.cancel(); settling.remove(id)?.cancel() }; if (idle(c)) jobs(c).cancel(REGULAR) }
+    fun forget(c: Context, ids: Set<Int>) { store(c).widgets { it - ids }; for (id in ids) { hours -= id; ways -= id; drawn -= id; waiting -= id; returns.remove(id)?.cancel(); settling.remove(id)?.cancel() }; if (idle(c)) jobs(c).cancel(REGULAR) }
     /** Nothing outside the app needs weather. */
     private fun idle(c: Context) = all(c).isEmpty() && !Wallpapers.inUse(c) && !WeatherNotice.wanted(c)
     fun renumber(c: Context, new: Map<Int, Int>) = store(c).widgets { old -> old.mapKeys { new[it.key] ?: it.key } }
     /** After a visit to the app its settings or the weather may have changed. */
-    fun drawAll(c: Context) { val app = c.applicationContext; Wallpapers.changed(); scope.launch { WeatherNotice.tell(app); all(app).let { if (it.isNotEmpty()) { keepFresh(app); draw(app, it) } } } }
+    fun drawAll(c: Context) { val app = c.applicationContext; Wallpapers.changed(); scope.launch { WeatherNotice.tell(app); all(app).let { if (it.isNotEmpty()) { keepFresh(app); draw(app, it, anew = false) } } } }
 
     /** Moves to the hour before or after the one [shown], which is behind the clock when a new hour has just begun. Two seconds after the last tap the present hour comes back. */
     suspend fun step(c: Context, id: Int, by: Int, shown: Int = 24) { steps.withLock { // taps one after the other, however fast they come
@@ -166,7 +168,7 @@ internal object Widgets {
             val own = s.wallpaper()?.place?.id == p.id || cities.values.any { it.id == p.id } // the app asks for those of its own cities
             if (own && p.city == null && p.facts == null) try { val facts = service.facts(p, Instant.ofEpochMilli(clock()).atZone(ZoneOffset.UTC).year - 1); s.widgets { all -> all.mapValues { (_, q) -> if (q.id == p.id) q.copy(facts = facts) else q } }; s.wallpaper { if (it.place?.id == p.id) it.copy(place = it.place.copy(facts = facts)) else it } } catch (_: ServiceException) {}
         }
-        waiting -= asked; asking -= asked; Wallpapers.changed(); WeatherNotice.tell(c); if (asked >= 0) draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id])
+        waiting -= asked; asking -= asked; Wallpapers.changed(); WeatherNotice.tell(c); if (asked >= 0) draw(c, if (asked == 0) all(c) else all(c).filter { it == asked || cities[it]?.id == cities[asked]?.id }, trouble = if (asked == 0) null else troubles[cities[asked]?.id], anew = asked != 0)
     }
 
     /** The connection can fail for a moment while Android puts the app to rest, so nobody is told before it has failed [TRIES] times. */
@@ -178,18 +180,20 @@ internal object Widgets {
     /**
      * Draws widgets as they are now, but lets one that is on its way to another hour arrive first.
      * [quick] makes one picture for the way the phone is held, for an answer to a tap, and [glide] adds pictures of the way there from the hour shown before.
+     * Without [anew] those that would look the same are left as they are, which saves the work.
      */
-    suspend fun draw(c: Context, ids: List<Int>, quick: Boolean = false, glide: Boolean = false, trouble: Trouble? = null) = lock.withLock {
+    suspend fun draw(c: Context, ids: List<Int>, quick: Boolean = false, glide: Boolean = false, trouble: Trouble? = null, anew: Boolean = true) = lock.withLock {
         closing?.cancel(); val m = AppWidgetManager.getInstance(c); val s = store(c); val cities = s.widgets(); val settings = s.settings()
         try {
-            val picture = WidgetPicture(c, painter ?: painterFor(c).also { painter = it })
+            val picture by lazy { WidgetPicture(c, painter ?: painterFor(c).also { painter = it }) }
             for (id in ids) {
                 val info = m.getAppWidgetInfo(id) ?: continue; val f = face(c, s, id, info.provider.className == SmallWidget::class.java.name, cities[id], settings, id in waiting, trouble); val sizes = sizes(m.getAppWidgetOptions(id), f.small)
+                val looks = f.looks + sizes + c.resources.configuration.let { listOf(it.orientation, it.fontScale, it.densityDpi) } + calm(c); if (!anew && drawn[id] == looks) continue; drawn -= id
                 val was = ways[id]; val began = uptime(); val from = if (glide) was?.at(answer) else null
                 try {
                     val (made, count) = views(c, picture, f, sizes, quick, from, (was?.takes ?: 0) / 1000.0) ?: continue
                     if (!glide && was != null && was.takes > 0) delay(was.left + LATE_MS)
-                    m.updateAppWidget(id, made); ways[id] = Way(from ?: f.hour.toDouble(), f.hour, count * WidgetPicture.WAY_MS, !quick); if (quick) answer = min(uptime() - began, 150)
+                    m.updateAppWidget(id, made); ways[id] = Way(from ?: f.hour.toDouble(), f.hour, count * WidgetPicture.WAY_MS, !quick); if (!quick) drawn[id] = looks; if (quick) answer = min(uptime() - began, 150)
                 } catch (e: IllegalArgumentException) { Log.w("Skymere", "Too many pictures for this widget", e); views(c, picture, f, sizes, true)?.let { m.updateAppWidget(id, it.first); ways[id] = Way(f.hour.toDouble(), f.hour, 0, true) } }
             }
         } finally { closing = scope.launch { delay(IDLE_MS); rest() } }
@@ -206,6 +210,9 @@ internal object Widgets {
         val feels = r.feels?.let { "feels ${units.temp(it)}\u00b0" }; val rain = r.chance?.let { "${if (scene.day.hours[hour].sky == Sky.SNOW) "snow" else "rain"} ${it.toInt()}%" }
         return Face(id, small, p, scene, hour, units, settings.grey, scene.day.label(hour.toDouble(), units.clock24).removeSuffix(" pm").removeSuffix(" am"), failed ?: if (now - f.fetchedAt < 3 * HOUR_MS) null else ageText(f.fetchedAt, now), listOf(listOfNotNull(name, feels, rain), listOfNotNull(name, feels), listOf(name)).map { it.joinToString(", ") }, busy)
     }
+
+    /** Nothing moves for people who have switched animations off, or while the phone saves its battery. */
+    private fun calm(c: Context) = Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || c.getSystemService(PowerManager::class.java).isPowerSaveMode
 
     /** The sizes the launcher shows a widget in, one for each way of holding the phone. */
     private fun sizes(o: Bundle, small: Boolean): List<SizeF> {
@@ -231,7 +238,7 @@ internal object Widgets {
         val plans = (if (quick) held else shapes).map { picture.Plan(f, it) }; val moving = plans.filter { it.size in held }
         val screen = c.resources.displayMetrics; val limit = min(screen.widthPixels.toLong() * screen.heightPixels * 6 * 9 / 10 - plans.sumOf { it.words }, MOST_BYTES)
         val left = limit - plans.sumOf { it.still.toLong() } - plans.filter { it !in moving }.sumOf { it.moving.toLong() }
-        val calm = Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || c.getSystemService(PowerManager::class.java).isPowerSaveMode
+        val calm = calm(c)
         // The further the way, the more pictures, as many as fit beside the one they lead to.
         val far = if (from == null || calm) 0.0 else abs(f.hour - from); val steps = if (far < .05) 0 else min(5 + far.roundToInt().coerceIn(1, 7), ((left - moving.sumOf { it.moving.toLong() }) / moving.sumOf { it.step.toLong() }).toInt()).let { if (it < 3) 0 else it }
         // Sharp pictures if enough of them fit. Otherwise smaller ones, which the launcher enlarges: it matters more that the scene moves than that every edge is sharp.

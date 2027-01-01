@@ -265,6 +265,13 @@ class WidgetTest {
     @Test fun halfHourlyWorkOnlyAsksWhenNeeded() = runBlocking {
         place(1, mumbai, SizeF(203f, 338f)); Widgets.fetch(c, 0); assertEquals(0, asked.size); now += 2 * 3_600_000L; Widgets.fetch(c, 0); assertEquals(1, asked.size)
     }
+    /** Painting costs power, so a widget that would look the same is left alone. */
+    @Test fun onlyWhatHasChangedIsDrawnAgain() = runBlocking {
+        val first = { part<ViewFlipper>(R.id.moving).getChildAt(0) }; place(1, mumbai, SizeF(203f, 338f)); Widgets.fetch(c, 0); val one = first(); Widgets.fetch(c, 0); assertSame(one, first()); store.save(mumbai.id, read("mumbai"), now + 1); Widgets.fetch(c, 0); assertSame("newer, but the same", one, first())
+        now += 3_600_000L - 60_000; Widgets.fetch(c, 0); val two = first(); assertNotSame("the next hour", one, two); store.save(Settings(grey = true)); Widgets.fetch(c, 0); val three = first(); assertNotSame(two, three); store.save(mumbai.id, read("tromso"), now); Widgets.fetch(c, 0); val four = first(); assertNotSame("other weather", three, four)
+        m.updateAppWidgetOptions(1, Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(SizeF(276f, 338f))) }); Widgets.fetch(c, 0); val five = first(); assertNotSame("another size", four, five)
+        Widgets.draw(c, listOf(1)); assertNotSame("when Android asks", five, first()); Widgets.draw(c, listOf(1), quick = true); Widgets.fetch(c, 0); assertTrue("one that stood still moves again", part<ViewFlipper>(R.id.moving).childCount >= 5)
+    }
     @Test fun citiesOfWidgetsAreKept() {
         place(1, mumbai, SizeF(203f, 338f)); place(2, FAMOUS[1].place, SizeF(203f, 338f)); val s = store
         s.tidy(emptySet()); s.forget(mumbai.id); assertNotNull("a widget still shows it", s.forecast(mumbai.id))

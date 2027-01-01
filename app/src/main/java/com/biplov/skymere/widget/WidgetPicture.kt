@@ -33,7 +33,10 @@ import kotlin.math.roundToInt
  * What one widget has to show. [says] stands under the name, and [note] is a smaller remark, such as the age of the weather.
  * [lines] tell of the hour, from the longest to the shortest. [busy] while new weather is on its way.
  */
-internal class Face(val id: Int, val small: Boolean, val place: Place, val scene: ScenePlace, val hour: Int, val units: Units, val grey: Boolean, val says: String, val note: String?, val lines: List<String>, val busy: Boolean)
+internal class Face(val id: Int, val small: Boolean, val place: Place, val scene: ScenePlace, val hour: Int, val units: Units, val grey: Boolean, val says: String, val note: String?, val lines: List<String>, val busy: Boolean) {
+    /** All that can be seen of it. Two that are equal here look the same. */
+    val looks: List<Any?> get() = scene.day.let { listOf(id, small, place.name, scene.seed, scene.look, scene.train, scene.known, it.hours, it.sunrise, it.sunset, it.light, hour, units, grey, says, note, lines, busy) }
+}
 
 /** Draws a widget: the scene and its words as pictures, with real buttons on top. */
 internal class WidgetPicture(private val c: Context, private val painter: Painter) {
