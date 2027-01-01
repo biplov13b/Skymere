@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,15 +78,18 @@ internal fun WhatsNew(model: WeatherModel, inks: Inks4, told: List<News>, scenes
     val wide = remember(grey) { Shot(scenes.getOrNull(at) ?: Sample.harbour, if (scenes.isEmpty()) 16.0 else hour, grey, still) }
     val lock = remember(grey, hot) { Shot(Sample.evening(hot), EVENING, grey, true, numbers = false) }; val home = remember(grey, hot) { Shot(Sample.evening(hot), EVENING, grey, still, numbers) }
     val marks = remember(grey) { Sample.landmarks.map { (p, h) -> Shot(p, h, grey, true).also { it.layout = SMALL } } }
+    val fresh = remember(grey, hot) { PullMini(hot, grey, still) }; val view = remember { mutableFloatStateOf(0f) } // how much of it can be seen
     LaunchedEffect(scenes, at, wide) { scenes.getOrNull(at)?.let(wide.motion::update) }; LaunchedEffect(numbers, home) { home.motion.numbers(numbers) }
     // Each picture is painted once, from the top down. Then only what moves is painted again, as long as it can be seen.
-    val near = with(LocalDensity.current) { 320.dp.roundToPx() }; var ready by remember(wide, home) { mutableStateOf(false) }
-    if (tells(2) && wide.layout != null && home.layout != null && lock.layout != null) {
-        LaunchedEffect(wide, wide.layout, home, home.layout) {
-            for (s in listOf(wide, lock, home) + marks) s.paint(painter); ready = true
+    // One at a time, as each needs a land of its own: first the large one, then, once that is half gone, the page that is pulled down.
+    val near = with(LocalDensity.current) { 180.dp.roundToPx() }; var ready by remember(wide, home, fresh) { mutableStateOf(false) }; val pulls by remember { derivedStateOf { scroll.value >= minOf(near, scroll.maxValue) && view.floatValue > .5f } }
+    if (tells(2) && wide.layout != null && home.layout != null && lock.layout != null && fresh.layout != null) {
+        LaunchedEffect(wide, wide.layout, home, home.layout, fresh, fresh.layout) {
+            fresh.rest(); wide.paint(painter); fresh.paint(painter, 0.0); for (s in listOf(lock, home) + marks) s.paint(painter); ready = true
             if (!still) { var last = withFrameNanos { it }; while (true) { val now = withFrameNanos { it }; if (now - last < 30_000_000 || !open) continue; val dt = ((now - last) / 1e9).coerceAtMost(.25); last = now
-                if (scroll.value < near) wide.paint(painter, dt); if (home.motion.busy) home.paint(painter, dt) } }
+                if (pulls) fresh.paint(painter, dt) else if (scroll.value < near) wide.paint(painter, dt); if (home.motion.busy) home.paint(painter, dt) } }
         }
+        if (ready && pulls && open && !still) LaunchedEffect(fresh, fresh.layout) { while (true) fresh.play(this) }
         if (still && ready) LaunchedEffect(scenes, at, numbers) { wide.paint(painter); home.paint(painter) }
     }
 
@@ -100,6 +105,12 @@ internal fun WhatsNew(model: WeatherModel, inks: Inks4, told: List<News>, scenes
                     Say(if (city != null) "Every city now has four. Pick one here, or later from the city's name. Your widgets and wallpaper follow." else "Tap a city's name, then \"Change scene\". Your widgets and wallpaper follow.", 16.sp, inks.quiet)
                     if (city != null) Tiles(scenes, at, hour, grey, inks, painter, Modifier.padding(top = 16.dp).widthIn(max = 420.dp)) { if (open) model.showScene(it) }
                 }
+            }
+            if (tells(2)) Part(inks) {
+                val picture = @Composable { m: Modifier -> Pulled(fresh, m.onGloballyPositioned { view.floatValue = it.boundsInRoot().height / it.size.height.coerceAtLeast(1) }) }
+                val words = @Composable { m: Modifier -> Column(m) { Title(fresh.title, inks); Say(fresh.says, 16.sp, inks.quiet) } }
+                if (side) Row(verticalAlignment = Alignment.CenterVertically) { picture(Modifier.weight(1f)); words(Modifier.weight(1f).padding(horizontal = 24.dp, vertical = 20.dp)) }
+                else { picture(Modifier.fillMaxWidth()); words(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 22.dp)) }
             }
             if (tells(2)) Part(inks) {
                 val phones = @Composable { m: Modifier -> Row(m.clearAndSetSemantics { contentDescription = "The lock screen without the temperature" + if (numbers) ", and the home screen with it" else "" }, Arrangement.spacedBy(10.dp)) {
@@ -192,6 +203,12 @@ internal fun frame(width: Int, height: Int): Pair<SceneLayout, Int> {
 private fun Wide(s: Shot, inks: Inks4, modifier: Modifier) = BoxWithConstraints(modifier.clipToBounds().background(lerp(inks.dark, inks.mid, .6f)).clearAndSetSemantics { contentDescription = "The chosen scene" }) {
     val (l, zoom) = remember(constraints.maxWidth, constraints.maxHeight) { frame(constraints.maxWidth, constraints.maxHeight) }; SideEffect { s.layout = l }
     Canvas(Modifier.fillMaxSize()) { s.print?.let { drawImage(it.bitmap.asImageBitmap(), dstOffset = IntOffset(0, (size.height * WATER).roundToInt() - l.horizon * zoom), dstSize = IntSize(l.w * zoom, l.h * zoom), filterQuality = FilterQuality.None) } }
+}
+
+/** The main page as it is pulled down, without the empty rows at its top and bottom. */
+@Composable
+private fun Pulled(p: PullMini, modifier: Modifier) = BoxWithConstraints(modifier.aspectRatio(270f / 242).clipToBounds().clearAndSetSemantics { contentDescription = "The main page pulled down to check the weather" }) {
+    val w = constraints.maxWidth; MiniPhone(p, w, w, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).offset { IntOffset(0, -w * 12 / 270) }, corner = 0f)
 }
 
 /** One landmark in a square. */

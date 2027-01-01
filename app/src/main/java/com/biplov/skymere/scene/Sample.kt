@@ -48,6 +48,9 @@ object Sample {
     val harbour = ScenePlace("Harbour", 218, day(fair, 19, 26, 6.9, 17.7), known = false)
     /** An evening for the two small phones of the What's new page, one of which shows the temperature. */
     fun evening(fahrenheit: Boolean) = ScenePlace("Evening", 203, if (fahrenheit) day(fair, 61, 81, 6.63, 18.0) else places[3].day)
+    /** Rain that is over once the weather is asked for again, for the What's new page. */
+    fun rain(fahrenheit: Boolean) = ScenePlace("Sydney", 212, if (fahrenheit) day(rainy, 63, 70, 5.75, 20.15) else day(rainy, 17, 21, 5.75, 20.15))
+    fun dry(fahrenheit: Boolean) = rain(fahrenheit).on(if (fahrenheit) day(fair, 66, 79, 5.75, 20.15) else day(fair, 19, 26, 5.75, 20.15))
     private fun town(seed: Int, main: Piece, ground: Ground, front: Front, homes: Homes, trees: Trees = Trees.BROAD, green: Boolean = false, coast: Boolean = false, size: Int = 1, spit: Int = 0) =
         ScenePlace("Town", seed, places[3].day, known = false, look = Look(seed, ground, trees, green, false, coast, size, false, false, false, if (green && size > 0) 1 else 0, main, null, front, homes, spit = spit))
     /** Landmarks of ordinary towns for the What's new page, each with its hour. */

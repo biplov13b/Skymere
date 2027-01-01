@@ -1,6 +1,7 @@
 package com.biplov.skymere.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,13 +59,16 @@ internal abstract class Mini(val title: String, val says: String, protected val 
     /** Where the finger is, and how firmly it presses. */
     var finger by mutableStateOf(Offset.Zero); private set
     var press by mutableFloatStateOf(0f); private set
+    /** What is said instead of the weather, and how far the words have come down with the picture. */
+    var note by mutableStateOf<String?>(null)
+    var drop by mutableIntStateOf(0); private set
     /** The name with its arrow, in real pixels. */
     var head by mutableStateOf(IntSize.Zero)
     /** Only the scene, without the app's own words. */
     open val bare get() = false
     private val spare = arrayOfNulls<Bitmap>(3); private var turn = 0
 
-    open fun rest() { motion = SceneMotion(home, hour0); press = 0f; veil = 0f }
+    open fun rest() { motion = SceneMotion(home, hour0); press = 0f; veil = 0f; note = null }
     abstract suspend fun play(scope: CoroutineScope)
     @Composable open fun Over(l: SceneLayout) {}
 
@@ -72,9 +76,10 @@ internal abstract class Mini(val title: String, val says: String, protected val 
         val l = layout ?: return; motion.veil = veil
         turn = (turn + 1) % spare.size; val print = painter?.paint(l, motion, seconds, spare[turn])
         if (print == null) motion.step(seconds) else { spare[turn] = print.bitmap; picture = print }
-        hour = motion.hour.toFloat(); val t = Tones.of(motion.palette()); if (t != tones) tones = t
+        hour = motion.hour.toFloat(); drop = motion.pull.drop; val t = Tones.of(motion.palette()); if (t != tones) tones = t
     }
 
+    protected fun pose(at: Offset) { finger = at; press = 1f }
     protected suspend fun down(at: Offset) { finger = at; run(180) { press = it } }
     protected suspend fun up() = run(200) { press = 1 - it }
     protected suspend fun tap(at: Offset) { down(at); delay(140); up() }
@@ -211,16 +216,33 @@ internal class GreyMini : Mini("Go black and white", "It's the first switch in t
     }
 }
 
+/** The main page is pulled down, which brings other weather each time. When nothing may move it stays pulled. */
+internal class PullMini(fahrenheit: Boolean, private val grey: Boolean, private val still: Boolean) :
+    Mini("Fresher weather", "Pull down on the main page to check the weather right away. The present hour now keeps up every 15 minutes, and rain shows up on time.", Sample.rain(fahrenheit), 13.0) {
+    private val dry = Sample.dry(fahrenheit)
+    override fun rest() { super.rest(); ready() }
+    init { ready() }
+    private fun ready() { motion.grey = grey; motion.still = still; motion.pull.still = still; if (still) { motion.pull.hold(FAR); say(); pose(FROM + Offset(0f, (FAR / layoutRows).toFloat())) } }
+    private fun say() { note = if (motion.pull.ready) "Let go to refresh" else null }
+    private val layoutRows get() = layout?.h?.toDouble() ?: 270.0
+    override suspend fun play(scope: CoroutineScope) {
+        delay(900); down(FROM); slide(FROM + Offset(0f, (FAR / layoutRows).toFloat()), 800) { motion.pull.hold((it.y - FROM.y) * layoutRows); say() }; delay(350)
+        motion.pull.letGo(); note = "Getting the weather"; up(); delay(1200)
+        motion.update(if (motion.place === dry) home else dry); motion.pull.answered(); note = "Updated just now"; delay(2200); note = null; delay(1400)
+    }
+    private companion object { /** Where the finger sets out, and how many cells it goes. */ val FROM = Offset(.62f, .3f); const val FAR = 106.0 }
+}
+
 /** One small phone, [w] by [h] real pixels. */
 @Composable
-internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
+internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier, corner: Float = .115f) {
     val real = LocalDensity.current; val small = Density(w / WIDTH, 1f)
     val measurer = rememberTextMeasurer(); val name = remember(p, w) { maxOf(measurer.measure(p.motion.place.name, NameStyle, maxLines = 1, density = small).size.width + with(small) { HEAD.roundToPx() }, measurer.measure("Sunset 6:06 pm", TextStyle(fontSize = 17.sp, fontFamily = Sans), maxLines = 1, density = small).size.width) }
     val l = remember(p, w, h, name) { Insets(top = (30 * small.density).roundToInt()).let { if (p.bare) SceneLayout.wallpaper(w, h, small.density, it) else SceneLayout.of(w, h, small.density, it, name).let { l ->
         // On a very small phone the temperature shrinks further, until it stands clear of the name.
         val room = l.digitsRight - l.nameX - ceil(name / l.cell.toFloat()).toInt() - 8; val most = Digits.room(p.motion.day); if (most * l.digitScale <= room) l else (room / most.toDouble()).coerceAtLeast(.25).let { l.copy(digitScale = it, digitsLeft = l.digitsRight - (most * it).toInt()) } } } }
     SideEffect { p.layout = l }
-    val round = RoundedCornerShape(with(real) { (w * .115f).toDp() })
+    val round = RoundedCornerShape(with(real) { (w * corner).toDp() })
     Box(modifier.size(with(real) { w.toDp() }, with(real) { h.toDp() }).clip(round)) { CompositionLocalProvider(LocalDensity provides small) {
         val soft = Modifier.graphicsLayer { val v = (p.veil * l.blur * l.cell - .5f) / .57735f; renderEffect = if (v > .1f) BlurEffect(v, v, TileMode.Clamp) else null }
         fun cells(x: Int, y: Int) = IntOffset(x * l.cell, y * l.cell)
@@ -233,13 +255,13 @@ internal fun MiniPhone(p: Mini, w: Int, h: Int, modifier: Modifier = Modifier) {
             }
         }
         val place = p.motion.place; val at = p.hour.roundToInt().coerceIn(0, 24)
-        if (!p.bare) Column(Modifier.offset { cells(l.nameX, l.nameY) }) {
+        if (!p.bare) Column(Modifier.offset { cells(l.nameX, l.nameY) }.graphicsLayer { translationY = (p.drop * l.cell).toFloat() }) {
             Row(Modifier.onSizeChanged { p.head = it }.drawBehind { if (p.veil > 0) { val a = (p.veil * 2).coerceAtMost(1f); drawRoundRect(p.tones.dark, Offset(-PILL_X.toPx(), -PILL_Y.toPx()), Size(size.width + (PILL_X + PILL_END).toPx(), size.height + 2 * PILL_Y.toPx()), CornerRadius(18.dp.toPx()), alpha = a) } }, verticalAlignment = Alignment.CenterVertically) {
                 BasicText(place.name, style = NameStyle, maxLines = 1, color = { p.tones.light }); Line(Sign.DOWN, p.tones.light, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = 180 * p.veil })
             }
-            Words(place.day.label(at.toDouble(), false), 17.sp, Modifier.padding(top = 3.dp).graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }) { p.tones.light }
+            Crossfade(p.note, Modifier.padding(top = 3.dp).graphicsLayer { alpha = 1 - (p.veil * 2.5f).coerceAtMost(1f) }, tween(220), label = "note") { n -> Words(n ?: place.day.label(at.toDouble(), false), 17.sp) { p.tones.light } }
         }
-        if (!p.bare) Gear({ p.head.height }, { p.veil }, p.tones.light, p.tones.dark, Color.Transparent, Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(p.head.width, 0) })
+        if (!p.bare) Gear({ p.head.height }, { p.veil }, p.tones.light, p.tones.dark, Color.Transparent, Modifier.offset { cells(l.nameX, l.nameY) + IntOffset(p.head.width, 0) }.graphicsLayer { translationY = (p.drop * l.cell).toFloat() })
         p.Over(l)
         Box(Modifier.offset { IntOffset((p.finger.x * w - 29.dp.toPx()).roundToInt(), (p.finger.y * h - 29.dp.toPx()).roundToInt()) }.size(58.dp).graphicsLayer { alpha = p.press; scaleX = 1.25f - .25f * p.press; scaleY = scaleX }
             .background(Color.White.copy(alpha = .4f), CircleShape).border(2.5.dp, Color.White.copy(alpha = .85f), CircleShape))
