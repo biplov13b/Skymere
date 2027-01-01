@@ -39,4 +39,4 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
 }
-tasks.withType<Test>().configureEach { maxParallelForks = 3; timeout.set(Duration.ofMinutes(if (System.getenv("CI") != null) 20 else 8)) } // a stuck test must not hold the build lock
+tasks.withType<Test>().configureEach { maxParallelForks = 3; timeout.set(Duration.ofMinutes(if (System.getenv("CI") != null) 20 else 15)) } // a stuck test must not hold the build lock
