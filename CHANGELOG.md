@@ -4,10 +4,15 @@ Changes that people using the app will notice are listed here.
 
 ## v1.2.0
 
-- More variety for towns: sixteen new landmarks, such as stations, markets, old bridges, town halls, big wheels and fishing nets.
+- Pull down on the main page to check the weather right away.
+- Rain, snow and thunderstorms show up in the hour they fall in. They used to come, and go, an hour late.
+- The present hour follows the weather every 15 minutes, so the scene and the temperature are those of right now.
 - Change scene: every city now has four scenes to choose from. Tap the city name, then "Change scene". Widgets and the live wallpaper show the one you choose.
-- Cities already in your list keep the scene they have.
+- More variety for towns: sixteen new landmarks, such as stations, markets, old bridges, town halls, big wheels and fishing nets. Cities already in your list keep the scene they have.
 - The live wallpaper can show the temperature, on the home screen only. It is off until you switch it on in the wallpaper's settings, and it never shows on the lock screen.
+- Opened after five minutes or more, the app always checks for new weather, however recent the last is.
+- The hour and the day you choose stay as long as the week is open. Two seconds after you close it, the scene goes back to now.
+- Widgets are only drawn again when something on them has changed, which saves battery.
 - "What's new" shows only what came after the version you had, and lets you choose a scene and switch the temperature on right there.
 
 ## v1.1.0
