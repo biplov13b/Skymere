@@ -2,6 +2,10 @@
 
 Changes that people using the app will notice are listed here.
 
+## Unreleased
+
+- Skymere now runs on Android 10, 11 and 12 as well. Thank you, [Dhruv1401](https://github.com/Dhruv1401)!
+
 ## v1.2.0
 
 - Pull down on the main page to check the weather right away.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Skymere</string>
     <string name="widget_large">Weather and hours</string>
     <string name="widget_large_about">A city\'s day, hour by hour</string>
@@ -15,18 +15,18 @@
     <color name="night_grey">#131313</color>
     <!-- The corner of the widget. values-v31 takes the phone's own. -->
     <dimen name="widget_radius">16dp</dimen>
-    <!-- Android 11 throws on "always" below API 30, so the cutout mode lives in AppTheme here and in values-v30. -->
+    <!-- Android 10 does not know "always" and stops the app. values-v30 has it for newer phones. -->
     <style name="AppTheme" parent="AppThemeBase">
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
-    <style name="AppThemeBase" parent="android:Theme.Material.NoActionBar">
+    <style name="AppThemeBase" parent="android:Theme.Material.NoActionBar" tools:targetApi="33">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:windowSplashScreenBackground">@color/night</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
         <item name="android:windowSplashScreenBehavior">icon_preferred</item>
     </style>
     <!-- The launch screen while black and white is on. -->
-    <style name="GreyLaunch" parent="AppTheme">
+    <style name="GreyLaunch" parent="AppTheme" tools:targetApi="31">
         <item name="android:windowBackground">@color/night_grey</item>
         <item name="android:windowSplashScreenBackground">@color/night_grey</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_grey</item>
